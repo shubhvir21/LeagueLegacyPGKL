@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../lib/data'
 import {
-  buildBenchLines, buildTeamLines, fetchLiveFeed, fetchMatchups, fetchRosters, fetchSleeperProjections, fetchWeek, indexBySleeperId, indexGamesByTeam, normalizeTeam, pairMatchups, sum, winProbability,
+  buildBenchLines, buildTeamLines, fetchLiveFeed, lineupRows, fetchMatchups, fetchRosters, fetchSleeperProjections, fetchWeek, indexBySleeperId, indexGamesByTeam, normalizeTeam, pairMatchups, sum, winProbability,
   type LiveFeed, type LiveGame, type StarterLine,
 } from '../lib/live'
 import { DEFAULT_MODEL } from '../lib/model'
@@ -172,11 +172,11 @@ export function LiveMatchups() {
       <Scoreboard x={game.x} y={game.y} p={game.p} year={season?.year} h2h={headToHead(lg, game.x.memberId, game.y.memberId)} />
       <LiveTicker lines={[...game.x.lines, ...game.y.lines]} situations={situations} />
       <div className="lm-rows">
-        {Array.from({ length: Math.max(game.x.lines.length, game.y.lines.length) }, (_, i) => (
+        {lineupRows(game.x.m.starters, game.x.lines, game.y.m.starters, game.y.lines).map(([xLine, yLine], i) => (
           <div className="lm-row" key={i}>
-            <PlayerCell line={game.x.lines[i]} info={info} situations={situations} />
+            <PlayerCell line={xLine} info={info} situations={situations} />
             <span className="lm-slot">{SLOT_LABEL[slots[i]] ?? slots[i] ?? ''}</span>
-            <PlayerCell line={game.y.lines[i]} info={info} situations={situations} right />
+            <PlayerCell line={yLine} info={info} situations={situations} right />
           </div>
         ))}
       </div>
