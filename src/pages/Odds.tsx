@@ -220,9 +220,9 @@ const worse = (k: number, g: number) => (k === 0 ? `${rec(k, g)}` : `${rec(k, g)
 function clinchLines(t: TeamScenario, byes: boolean, name: (id: string) => string): { tone: 'pos' | 'neg' | 'gold' | 'muted'; text: string }[] {
   const g = t.games
   const out: { tone: 'pos' | 'neg' | 'gold' | 'muted'; text: string }[] = []
-  const list = (ids: string[]) => ids.length < 3 ? ids.map(name).join(' and ') : `${ids.slice(0, -1).map(name).join(', ')} and ${name(ids[ids.length - 1])}`
+  const list = (ids: string[]) => ids.map(name).join(', ') // plain list, so no AND gets highlighted
   const tie = (T: Threshold, what: string, tone: 'pos' | 'gold') => {
-    if (T.tiebreak) out.push({ tone, text: `clinches ${what} at ${better(T.tiebreak.at, g)}${T.tiebreak.rivals.length ? `, as long as they finish ahead of ${list(T.tiebreak.rivals)} on points for if tied` : ', as long as they win any points-for tiebreak'}` })
+    if (T.tiebreak) out.push({ tone, text: `clinches ${what} at ${better(T.tiebreak.at, g)}${T.tiebreak.rivals.length ? `, as long as they win the points-for tiebreak against ${T.tiebreak.rivals.length === 1 ? list(T.tiebreak.rivals) : `any of ${list(T.tiebreak.rivals)} they tie with`}` : ', as long as they win any points-for tiebreak'}` })
   }
   const P = t.playoffT
   if (P.all) out.push({ tone: 'pos', text: 'has clinched a playoff spot' })
@@ -284,10 +284,13 @@ export function ScenariosSection() {
 
   const name = (id: string) => lg.memberById[id]?.name ?? id
   // Default to the most interesting team: the one closest to a coin flip.
-  const fallback = [...run.teams].sort((a, b) => Math.abs(a.playoff - 0.5) - Math.abs(b.playoff - 0.5))[0].memberId
+  const fallback = [...run.teams].sort((a, b) => Math.abs(a.goalOdds - 0.5) - Math.abs(b.goalOdds - 0.5))[0].memberId
   const t = run.teams.find((x) => x.memberId === (pick ?? fallback))!
   const g = t.games
   const nx = t.next
+  const goal = t.goal === 'playoff' ? 'Playoff' : t.goal === 'bye' ? 'Bye' : '1 seed'
+  const goalNote = t.goal === 'bye' ? `${name(t.memberId)} made the playoffs in every simulation, so everything below is about getting a bye.`
+    : t.goal === 'top' ? `${name(t.memberId)} ${run.byes ? 'got a bye' : 'made the playoffs'} in every simulation, so everything below is about the 1 seed.` : null
 
   return (
     <Card
@@ -300,16 +303,18 @@ export function ScenariosSection() {
           <Avatar id={t.memberId} size={40} />
           <ul className="clinch-lines">{clinchLines(t, run.byes, name).map((l, k) => <li key={k} className={`tone-${l.tone}`}><b>{name(t.memberId)}</b> {logic(l.text)}</li>)}</ul>
         </div>
+        {goalNote && <p className="scen-goal">{goalNote}</p>}
         <div className="stat-grid scen-stats">
           <Stat label="Playoff odds" value={p(t.playoff)} />
           {run.byes && <Stat label="Bye odds" value={p(t.bye)} />}
-          {t.winOut != null && <Stat label={`At ${rec(g, g)}`} value={<span className="pos">{p(t.winOut)}</span>} />}
-          {t.loseOut != null && <Stat label={`At ${rec(0, g)}`} value={<span className="neg">{p(t.loseOut)}</span>} />}
+          {t.goal === 'top' && <Stat label="1 seed odds" value={p(t.top)} />}
+          {t.winOut != null && <Stat label={`${goal} odds at ${rec(g, g)}`} value={<span className="pos">{p(t.winOut)}</span>} />}
+          {t.loseOut != null && <Stat label={`${goal} odds at ${rec(0, g)}`} value={<span className="neg">{p(t.loseOut)}</span>} />}
         </div>
 
         {nx && (
           <div className="scen-block">
-            <h3>Week {nx.week}</h3>
+            <h3>{goal} odds after week {nx.week}</h3>
             <div className="stat-grid scen-stats">
               {nx.both != null && <Stat label={nx.median ? 'Win both' : 'Win'} value={<span className="pos">{p(nx.both)}</span>} />}
               {nx.matchupOnly != null && <Stat label="Win matchup only" value={p(nx.matchupOnly)} />}
@@ -321,7 +326,7 @@ export function ScenariosSection() {
 
         {t.byWins.length > 1 && (
           <div className="scen-block">
-            <h3>Playoff odds by record over the last {g}</h3>
+            <h3>{goal} odds by record over the last {g}</h3>
             <div className="scen-wins">
               {t.byWins.map((b) => (
                 <div key={b.wins} className="scen-win">
@@ -336,7 +341,7 @@ export function ScenariosSection() {
 
         {t.ownGames.length > 0 && (
           <div className="scen-block">
-            <h3>{run.median ? 'Their games · each week is two different games: the matchup and the median' : 'Their games'}</h3>
+            <h3>{goal} odds by game{run.median ? ' · each week is two different games: the matchup and the median' : ''}</h3>
             <ul className="scen-list">{t.ownGames.map((x) => (
               <li key={x.week}>
                 <span className="scen-wk">W{x.week}</span>
@@ -350,7 +355,7 @@ export function ScenariosSection() {
         )}
 
         <div className="scen-block">
-          <h3>Root for</h3>
+          <h3>Root for{t.goal !== 'playoff' ? ` (${goal.toLowerCase()} odds)` : ''}</h3>
           {t.rootFor.length ? <ul className="scen-list">{t.rootFor.map((x: GameSwing) => (
             <li key={`${x.week}${x.a}`}>
               <span className="scen-wk">W{x.week}</span>

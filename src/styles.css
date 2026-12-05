@@ -1444,3 +1444,4 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .clinch-row { grid-template-columns: minmax(0, 1fr); }
 }
 .clinch-lines .logic { font-weight: 800; color: var(--text); letter-spacing: .02em; }
+.scen-goal { margin: -4px 0 0; padding: 9px 12px; border-radius: 10px; background: rgba(242, 195, 91, .08); border: 1px solid rgba(242, 195, 91, .25); color: var(--text-2); font-size: 13px; }

@@ -516,9 +516,11 @@ export interface TeamScenario {
   playoffT: Threshold
   byeT: Threshold
   topT: Threshold
-  winOut: number | null
+  goal: 'playoff' | 'bye' | 'top' // what the scenario numbers below are about: the next thing not yet certain in the simulations
+  goalOdds: number
+  winOut: number | null // odds of the goal, as are all of the below
   loseOut: number | null
-  byWins: { wins: number; odds: number; share: number }[] // playoff odds by wins over the remaining games
+  byWins: { wins: number; odds: number; share: number }[] // odds of the goal by wins over the remaining games
   next: { week: number; both: number | null; split: number | null; matchupOnly: number | null; medianOnly: number | null; none: number | null; median: boolean } | null
   ownGames: GameSwing[] // their own head-to-head games: odds if they win (ifA) / lose (ifB), a = them
   rootFor: GameSwing[] // other games that move their odds most, a = the side to root for
@@ -544,18 +546,24 @@ export function scenarios(lg: League, year: number, sims = 10000): ScenarioRun |
     const half = c.median ? Math.floor(n / 2) : 0
     const exact = { strict: exactByRecord(base0, allPairs, c.median ? weeks : 0, half, Ks, true), fav: exactByRecord(base0, allPairs, c.median ? weeks : 0, half, Ks, false) }
     const teams: TeamScenario[] = c.ids.map((id, i) => {
-      const N = new Float64Array(games + 1), Po = new Float64Array(games + 1), By = new Float64Array(games + 1), Tp = new Float64Array(games + 1)
+      // What this team is playing for: a playoff spot, then (once every simulation has them in)
+      // a bye, then the 1 seed.
+      let po = 0, by = 0, tp = 0
+      for (let s = 0; s < sims; s++) { po += rec.made[s * n + i]; by += rec.bye[s * n + i]; tp += rec.seed[s * n + i] === 0 ? 1 : 0 }
+      const hasBye = c.season.playoffTeams === 6
+      const sure = (x: number) => x / sims >= 0.9995 // shown as 100%
+      const goal: TeamScenario['goal'] = !sure(po) ? 'playoff' : hasBye && !sure(by) ? 'bye' : 'top'
+      const hitOf = (s: number) => goal === 'playoff' ? rec.made[s * n + i] : goal === 'bye' ? rec.bye[s * n + i] : (rec.seed[s * n + i] === 0 ? 1 : 0)
+      const N = new Float64Array(games + 1), Po = new Float64Array(games + 1), By = new Float64Array(games + 1), Tp = new Float64Array(games + 1), Gh = new Float64Array(games + 1)
       const nx = [0, 0, 0], nxPo = [0, 0, 0]
       const nx4 = [0, 0, 0, 0], nx4Po = [0, 0, 0, 0] // lose both, median only, matchup only, win both
-      const perGame = rec.games.map(() => [0, 0, 0, 0]) // [a won, playoffs | a won, b won, playoffs | b won]
-      let po = 0, by = 0, tp = 0
+      const perGame = rec.games.map(() => [0, 0, 0, 0]) // [a won, goal | a won, b won, goal | b won]
       for (let s = 0; s < sims; s++) {
-        const k = Math.min(games, rec.remW[s * n + i]), made = rec.made[s * n + i], bye = rec.bye[s * n + i], top = rec.seed[s * n + i] === 0 ? 1 : 0
-        N[k]++; Po[k] += made; By[k] += bye; Tp[k] += top
-        po += made; by += bye; tp += top
-        const nw = Math.min(2, rec.nextW[s * n + i]); nx[nw]++; nxPo[nw] += made
-        const o4 = nw === 2 ? 3 : nw === 0 ? 0 : rec.nextM[s * n + i] ? 2 : 1; nx4[o4]++; nx4Po[o4] += made
-        for (let gi = 0; gi < G; gi++) { const o = rec.winners[s * G + gi] * 2; perGame[gi][o]++; perGame[gi][o + 1] += made }
+        const k = Math.min(games, rec.remW[s * n + i]), made = rec.made[s * n + i], bye = rec.bye[s * n + i], top = rec.seed[s * n + i] === 0 ? 1 : 0, hit = hitOf(s)
+        N[k]++; Po[k] += made; By[k] += bye; Tp[k] += top; Gh[k] += hit
+        const nw = Math.min(2, rec.nextW[s * n + i]); nx[nw]++; nxPo[nw] += hit
+        const o4 = nw === 2 ? 3 : nw === 0 ? 0 : rec.nextM[s * n + i] ? 2 : 1; nx4[o4]++; nx4Po[o4] += hit
+        for (let gi = 0; gi < G; gi++) { const o = rec.winners[s * G + gi] * 2; perGame[gi][o]++; perGame[gi][o + 1] += hit }
       }
       // Misses at each record for a cutoff (top K seeds): were they all lost on the points-for
       // tiebreak, and to whom (teams level on wins that finished inside the cutoff)?
@@ -618,10 +626,10 @@ export function scenarios(lg: League, year: number, sims = 10000): ScenarioRun |
         .filter((sw) => sw.ifA - sw.ifB >= 0.01)
         .sort((p, q) => (q.ifA - q.ifB) - (p.ifA - p.ifB)).slice(0, 5)
       return {
-        memberId: id, playoff: po / sims, bye: by / sims, top: tp / sims, weeks, games,
+        memberId: id, playoff: po / sims, bye: by / sims, top: tp / sims, weeks, games, goal, goalOdds: (goal === 'playoff' ? po : goal === 'bye' ? by : tp) / sims,
         playoffT: thr(Po, po, c.season.playoffTeams), byeT: thr(By, by, c.season.playoffTeams === 6 ? 2 : 0), topT: thr(Tp, tp, 1),
-        winOut: games && N[games] ? Po[games] / N[games] : null, loseOut: games && N[0] ? Po[0] / N[0] : null,
-        byWins: Array.from({ length: games + 1 }, (_, k) => ({ wins: k, odds: rate(Po[k], N[k]), share: N[k] / sims })),
+        winOut: games && N[games] ? Gh[games] / N[games] : null, loseOut: games && N[0] ? Gh[0] / N[0] : null,
+        byWins: Array.from({ length: games + 1 }, (_, k) => ({ wins: k, odds: rate(Gh[k], N[k]), share: N[k] / sims })),
         next: nextWeek ? { week: nextWeek, median: c.median, both: nx[per] ? nxPo[per] / nx[per] : null, split: c.median && nx[1] ? nxPo[1] / nx[1] : null, matchupOnly: c.median && nx4[2] ? nx4Po[2] / nx4[2] : null, medianOnly: c.median && nx4[1] ? nx4Po[1] / nx4[1] : null, none: nx[0] ? nxPo[0] / nx[0] : null } : null,
         ownGames: mine.map(({ g, k }) => {
           const sw = swing(k, g.b === i)
@@ -629,7 +637,7 @@ export function scenarios(lg: League, year: number, sims = 10000): ScenarioRun |
           // Their whole week: matchup plus median game.
           const wi = g.week - w - 1, cnt = [0, 0, 0], made = [0, 0, 0], cnt4 = [0, 0, 0, 0], made4 = [0, 0, 0, 0] // 4: lose both, median only, matchup only, win both
           for (let s = 0; s < sims; s++) {
-            const x = Math.min(2, rec.weekW[(s * n + i) * rec.weeks + wi]), m = rec.made[s * n + i]
+            const x = Math.min(2, rec.weekW[(s * n + i) * rec.weeks + wi]), m = hitOf(s)
             cnt[x]++; made[x] += m
             const wonMatchup = (g.a === i) === (rec.winners[s * G + k] === 0)
             const o = x === 2 ? 3 : x === 0 ? 0 : wonMatchup ? 2 : 1
