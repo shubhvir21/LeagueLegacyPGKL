@@ -1,23 +1,49 @@
 // Franchise Elo: full-size rating chart, per-season view, and how the rating is calculated.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Brush, CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Brush, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLeague } from '../lib/data'
 import { Avatar, Card, Tip, TIPS } from '../components/ui'
-import { ELO, FINISH, REG_BONUS, franchiseElo, tierOf, TIERS } from '../lib/elo'
+import { ELO, FINISH, REG_BONUS, franchiseElo, tierOf, TIERS, type EloPoint } from '../lib/elo'
+import { tenures } from '../lib/tenure'
 // Okabe-Ito colorblind-safe set plus IBM violet, white and gray.
 const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#E6E6E6', '#56B4E9', '#F0E442', '#D55E00', '#785EF0', '#8C8C8C']
+
+const ARCHIVED = 0.4
+interface Series { key: string; fid: string; current: boolean; pts: EloPoint[]; name: string; left: number | null; rating: number; peak?: EloPoint; low?: EloPoint }
 
 export default function Elo() {
   const lg = useLeague()
   const e = franchiseElo(lg)
-  const ids = Object.entries(e.current).sort((a, b) => b[1] - a[1]).map(([id]) => id)
   // Colors follow the franchise, not its rank, so nobody's line changes color when rankings move.
-  const slot = Object.fromEntries([...ids].sort().map((id, i) => [id, i]))
-  const color = (id: string) => COLORS[slot[id] % COLORS.length]
+  const slot = Object.fromEntries(Object.keys(e.current).sort().map((id, i) => [id, i]))
+  const color = (fid: string) => COLORS[slot[fid] % COLORS.length]
   const years = [...new Set(Object.values(e.history).flat().map((p) => p.season))].sort((a, b) => b - a)
   const [season, setSeason] = useState<'all' | number>('all')
   const [focus, setFocus] = useState<Set<string>>(new Set())
+  const [archived, setArchived] = useState(false)
+  // One line per manager tenure: a takeover ends the old manager's line and starts a new one.
+  const all: Series[] = Object.keys(e.history).flatMap((fid) => {
+    const runs = tenures(lg, fid)
+    const list = runs.length ? runs : [{ managerId: fid, name: lg.memberById[fid]?.name ?? fid, from: -Infinity, to: Infinity }]
+    return list.map((t, i) => {
+      const pts = e.history[fid].filter((p) => p.season >= t.from && p.season <= t.to)
+      const done = pts.filter((p) => p.week > 0)
+      const pick = (better: (a: number, b: number) => boolean) => done.reduce((a, p) => (better(p.rating, a.rating) ? p : a), done[0] ?? pts[0])
+      const current = i === list.length - 1
+      return {
+        key: current ? fid : `${fid}|${t.managerId}`, fid, current, pts,
+        name: current ? lg.memberById[fid]?.name ?? t.name : t.name,
+        left: current ? null : t.to, rating: pts.at(-1)?.rating ?? ELO.start,
+        peak: pick((a, b) => a > b), low: pick((a, b) => a < b),
+      }
+    })
+  }).filter((x) => x.pts.length)
+  // A single season shows whoever actually ran each team that year.
+  const series = all
+    .filter((x) => x.current || archived || season !== 'all')
+    .filter((x) => season === 'all' || x.pts.some((p) => p.season === season))
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.rating - a.rating)
   const toggle = (id: string) => setFocus((f) => { const n = new Set(f); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   const keys = [...new Set(Object.values(e.history).flat().filter((p) => season === 'all' || p.season === season).map((p) => p.season * 100 + p.week))].sort((a, b) => a - b)
@@ -25,19 +51,16 @@ export default function Elo() {
     const yr = Math.floor(k / 100), week = k % 100
     const key = season === 'all' ? (week === 0 ? `${yr}` : `${String(yr).slice(2)} W${week}`) : week === 0 ? 'Start' : `W${week}`
     const row: Record<string, number | string | null> = { key }
-    for (const id of ids) row[id] = e.history[id]?.find((p) => p.season === yr && p.week === week)?.rating ?? null
+    for (const x of series) row[x.key] = x.pts.find((p) => p.season === yr && p.week === week)?.rating ?? null
     return row
   })
   const starts = season === 'all' ? data.filter((d) => !String(d.key).includes('W')).map((d) => d.key as string) : []
   const playoffStart = season === 'all' ? null : lg.seasons.find((s) => s.year === season)?.playoffStart
-  const vals = data.flatMap((d) => ids.map((id) => d[id])).filter((v): v is number => typeof v === 'number')
+  const vals = data.flatMap((d) => series.map((x) => d[x.key])).filter((v): v is number => typeof v === 'number')
   const step = season === 'all' ? 500 : 250
   const lo = Math.floor((Math.min(...vals) - 25) / step) * step, hi = Math.ceil((Math.max(...vals) + 25) / step) * step
   const yTicks = Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step)
   const shown = (id: string) => !focus.size || focus.has(id)
-  // New-manager markers sit on each franchise's season-start point.
-  const takeovers = e.takeovers.filter((t) => season === 'all' || t.season === season)
-  const startKey = (yr: number) => (season === 'all' ? `${yr}` : 'Start')
 
   return (
     <div className="page">
@@ -47,6 +70,11 @@ export default function Elo() {
         sub="Click teams to highlight them; drag the handles under the chart to zoom. Dashed lines mark the tiers."
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {e.takeovers.length > 0 && (
+              <label className="muted small" style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}>
+                <input type="checkbox" checked={archived} onChange={(ev) => setArchived(ev.target.checked)} />Archived managers
+              </label>
+            )}
             <select value={season} onChange={(ev) => setSeason(ev.target.value === 'all' ? 'all' : Number(ev.target.value))}>
               <option value="all">All-time</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -56,12 +84,13 @@ export default function Elo() {
         }
       >
         <div className="elo-chips">
-          {ids.map((id, i) => (
-            <button key={id} type="button" onClick={() => toggle(id)} className="elo-chip" style={{ opacity: shown(id) ? 1 : 0.45, borderColor: focus.has(id) ? color(id) : undefined, cursor: 'pointer' }}>
-              <span className="muted">{i + 1}</span>
-              <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={color(id)} strokeWidth="3" /></svg>
-              <Avatar id={id} size={18} /><span>{lg.memberById[id]?.name}</span>
-              <b>{e.current[id]}</b><span className={`tier-tag ${tierOf(e.current[id]).toLowerCase()}`}>{tierOf(e.current[id])}</span>
+          {series.map((x, i) => (
+            <button key={x.key} type="button" onClick={() => toggle(x.key)} className="elo-chip" style={{ opacity: shown(x.key) ? (x.current ? 1 : 0.7) : 0.45, borderColor: focus.has(x.key) ? color(x.fid) : undefined, cursor: 'pointer' }}>
+              <span className="muted">{x.current ? i + 1 : '–'}</span>
+              <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={color(x.fid)} strokeWidth="3" strokeOpacity={x.current ? 1 : ARCHIVED} /></svg>
+              {x.current && <Avatar id={x.fid} size={18} />}<span>{x.name}</span>
+              <b>{x.rating}</b>
+              {x.current ? <span className={`tier-tag ${tierOf(x.rating).toLowerCase()}`}>{tierOf(x.rating)}</span> : <span className="muted small">left {x.left}</span>}
             </button>
           ))}
           {focus.size > 0 && <button type="button" className="elo-chip" onClick={() => setFocus(new Set())} style={{ cursor: 'pointer' }}>Show all</button>}
@@ -74,40 +103,28 @@ export default function Elo() {
             {starts.map((s) => <ReferenceLine key={s} x={s} stroke="var(--border-strong)" />)}
             {playoffStart && <ReferenceLine x={`W${playoffStart}`} stroke="var(--border-strong)" label={{ value: 'Playoffs', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 10 }} />}
             {TIERS.filter((t) => t.min > 0).map((t) => <ReferenceLine key={t.name} y={t.min} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: t.name, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 10 }} />)}
-            {takeovers.filter((t) => shown(t.memberId)).map((t) => (
-              <ReferenceDot
-                key={`${t.season}-${t.memberId}`} x={startKey(t.season)} y={t.after}
-                r={6} fill={color(t.memberId)} stroke="var(--panel)" strokeWidth={2}
-              />
-            ))}
             <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--border)' }} itemSorter={(item) => -Number(item.value ?? 0)} />
-            {ids.map((id, i) => (
-              <Line key={id} dataKey={id} name={lg.memberById[id]?.name} stroke={color(id)} strokeWidth={focus.has(id) ? 3.5 : 2} strokeOpacity={shown(id) ? 1 : 0.12} dot={false} connectNulls isAnimationActive={false} />
+            {series.map((x) => (
+              <Line key={x.key} dataKey={x.key} name={x.current ? x.name : `${x.name} (left ${x.left})`} stroke={color(x.fid)} strokeWidth={focus.has(x.key) ? 3.5 : 2} strokeOpacity={shown(x.key) ? (x.current ? 1 : ARCHIVED) : 0.12} dot={false} connectNulls isAnimationActive={false} />
             ))}
             {data.length > 20 && <Brush dataKey="key" height={24} stroke="var(--muted)" fill="var(--panel-2)" travellerWidth={8} />}
           </LineChart>
         </ResponsiveContainer>
-        {e.takeovers.length > 0 && (
-          <div className="elo-legend muted small">
-            <svg width="12" height="12" aria-hidden><circle cx="6" cy="6" r="5" fill="var(--text-2)" /></svg>
-            New manager took over the franchise ({e.takeovers.map((t) => `${lg.memberById[t.memberId]?.name} ${t.season}`).join(', ')})
-          </div>
-        )}
       </Card>
 
-      <Card title="Peaks & Lows" sub="Each franchise's highest and lowest rating after any week.">
+      <Card title="Peaks & Lows" sub="Each manager's highest and lowest rating after any week, counting only their own tenure.">
         <div className="table-wrap">
           <table>
             <thead><tr><th>#</th><th>Member</th><th style={{ textAlign: 'right' }}>Current</th><th>Tier</th><th style={{ textAlign: 'right' }}>Peak</th><th style={{ textAlign: 'right' }}>Low</th></tr></thead>
             <tbody>
-              {ids.map((id, i) => (
-                <tr key={id}>
-                  <td>{i + 1}</td>
-                  <td><Link to={`/member/${id}`} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar id={id} size={18} />{lg.memberById[id]?.name}</Link></td>
-                  <td style={{ textAlign: 'right' }}><b>{e.current[id]}</b></td>
-                  <td><span className={`tier-tag ${tierOf(e.current[id]).toLowerCase()}`}>{tierOf(e.current[id])}</span></td>
-                  <td style={{ textAlign: 'right' }}>{e.peak[id]?.rating} <span className="muted small">{e.peak[id] && `${e.peak[id].season} W${e.peak[id].week}`}</span></td>
-                  <td style={{ textAlign: 'right' }}>{e.low[id]?.rating} <span className="muted small">{e.low[id] && `${e.low[id].season} W${e.low[id].week}`}</span></td>
+              {series.map((x, i) => (
+                <tr key={x.key} style={x.current ? undefined : { opacity: 0.7 }}>
+                  <td>{x.current ? i + 1 : '–'}</td>
+                  <td><Link to={`/member/${x.fid}`} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>{x.current && <Avatar id={x.fid} size={18} />}{x.name}</Link>{!x.current && <span className="muted small"> left {x.left}</span>}</td>
+                  <td style={{ textAlign: 'right' }}><b>{x.rating}</b></td>
+                  <td><span className={`tier-tag ${tierOf(x.rating).toLowerCase()}`}>{tierOf(x.rating)}</span></td>
+                  <td style={{ textAlign: 'right' }}>{x.peak?.rating} <span className="muted small">{x.peak && `${x.peak.season} W${x.peak.week}`}</span></td>
+                  <td style={{ textAlign: 'right' }}>{x.low?.rating} <span className="muted small">{x.low && `${x.low.season} W${x.low.week}`}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -118,7 +135,7 @@ export default function Elo() {
       <Card title="How It's Calculated" sub="A zero-sum rating: every point one team gains, another loses, so the league average is always the starting rating.">
         <ul className="elo-rules">
           <li><b>Start:</b> everyone begins at {ELO.start}. Ratings stay within {ELO.min}–{ELO.max}, and each offseason they move {ELO.regress * 100}% back toward {ELO.start}.</li>
-          <li><b>New managers:</b> a franchise that changes hands resets to {ELO.start} (marked with a dot). Nothing is redistributed, so the league average can drift from {ELO.start}.</li>
+          <li><b>New managers:</b> a franchise that changes hands resets to {ELO.start}: the old manager's line ends and a new one starts (tick Archived managers to see past ones). Nothing is redistributed, so the league average can drift from {ELO.start}.</li>
           <li><b>Regular-season games:</b> the winner takes {ELO.game[0]}–{ELO.game[1]} points from the loser, scaling with the margin up to a {ELO.marginCap}-point win. Opponent rating doesn't matter.</li>
           <li><b>Median games:</b> ±{ELO.median} for scoring above or below the weekly median.</li>
           <li><b>End of regular season:</b> all-play record rank and points-for rank each pay {bonusScale(REG_BONUS)}.</li>
