@@ -125,7 +125,9 @@ function buildSeason(raw: RawSeason, games: Game[], schedule: ScheduledGame[]) {
     const max = r.settings.ppts != null ? r.settings.ppts + (r.settings.ppts_decimal ?? 0) / 100 : null
     ts[r.roster_id] = {
       season: year, memberId: owner[r.roster_id], rosterId: r.roster_id,
-      teamName: u?.metadata?.team_name || u?.display_name || `Team ${r.roster_id}`,
+      teamName: u?.metadata?.team_name || u?.display_name
+        || (overrides as { managerNames?: Record<string, string> }).managerNames?.[`roster-${year}-${r.roster_id}`]
+        || `Team ${r.roster_id}`,
       h2hW: 0, h2hL: 0, h2hT: 0, medW: 0, medL: 0, wins: 0, losses: 0, ties: 0,
       pf: 0, pa: 0, games: 0, apW: 0, apL: 0, apT: 0, expectedWins: 0, luck: 0, sos: 0,
       pointsShare: 0, maxPf: max, coachScore: null, highScores: 0, regRank: 0, finalRank: null,

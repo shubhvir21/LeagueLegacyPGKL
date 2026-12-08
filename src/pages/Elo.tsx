@@ -118,7 +118,7 @@ export default function Elo() {
       <Card title="How It's Calculated" sub="A zero-sum rating: every point one team gains, another loses, so the league average is always the starting rating.">
         <ul className="elo-rules">
           <li><b>Start:</b> everyone begins at {ELO.start}. Ratings stay within {ELO.min}–{ELO.max}, and each offseason they move {ELO.regress * 100}% back toward {ELO.start}.</li>
-          <li><b>New managers:</b> when a franchise changes hands, that offseason's pull is {ELO.takeover * 100}% instead, so the new manager inherits half of the roster's standing. The extra points are spread evenly across the other franchises, keeping the league average at {ELO.start}.</li>
+          <li><b>New managers:</b> a franchise that changes hands resets to {ELO.start} (marked with a dot). Nothing is redistributed, so the league average can drift from {ELO.start}.</li>
           <li><b>Regular-season games:</b> the winner takes {ELO.game[0]}–{ELO.game[1]} points from the loser, scaling with the margin up to a {ELO.marginCap}-point win. Opponent rating doesn't matter.</li>
           <li><b>Median games:</b> ±{ELO.median} for scoring above or below the weekly median.</li>
           <li><b>End of regular season:</b> all-play record rank and points-for rank each pay {bonusScale(REG_BONUS)}.</li>

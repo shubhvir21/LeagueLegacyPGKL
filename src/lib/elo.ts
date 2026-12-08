@@ -16,14 +16,13 @@
 // Everyone starts at 2000. Before each new season ratings regress 10% toward 2000. Ratings are
 // kept within 0–5000.
 //
-// Takeovers: when a franchise gets a new manager, its pull toward 2000 that offseason is 50%
-// instead of 10% (the new manager inherits half of the roster's standing). The extra points are
-// spread evenly across every other franchise, so the league stays zero-sum.
+// Takeovers: a franchise that gets a new manager resets to 2000. Nothing is redistributed, so the
+// league average can drift away from 2000 after a takeover.
 import type { League, Season } from './stats'
 import type { BracketMatch } from './sleeper'
 import { managerOf } from './tenure'
 
-export const ELO = { start: 2000, min: 0, max: 5000, regress: 0.1, takeover: 0.5, median: 10, marginCap: 60, game: [12, 35] }
+export const ELO = { start: 2000, min: 0, max: 5000, regress: 0.1, median: 10, marginCap: 60, game: [12, 35] }
 export const TIERS = [
   { name: 'Dynasty', min: 3000 },
   { name: 'Contender', min: 2000 },
@@ -113,13 +112,8 @@ function compute(lg: League): EloResult {
     for (const id of Object.keys(ended)) {
       const prev = managerOf(lg, s.year - 1, id), now = managerOf(lg, s.year, id)
       if (prev == null || now == null || prev === now) continue
-      const before = r[id]
-      const after = ELO.start + (1 - ELO.takeover) * (ended[id] - ELO.start)
-      // Spread the takeover's extra pull across everyone else so the league stays zero-sum.
-      const others = Object.keys(r).filter((x) => x !== id)
-      for (const o of others) r[o] -= (after - before) / others.length
-      r[id] = after
-      takeovers.push({ season: s.year, memberId: id, before: Math.round(before), after: Math.round(after) })
+      r[id] = ELO.start
+      takeovers.push({ season: s.year, memberId: id, before: Math.round(ended[id]), after: ELO.start })
     }
     const ids = s.teamSeasons.map((t) => t.memberId)
     const paid: Record<string, number> = {}

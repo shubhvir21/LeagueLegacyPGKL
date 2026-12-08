@@ -6,7 +6,7 @@
     "roster-2023-9": "1120900070515351552"
   },
   "managerNames": {
-    "roster-2023-3": "jackgolden",
+    "roster-2023-3": "JackGolden",
     "roster-2023-9": "diegouribe"
   },
   "_help": "names: { memberId: display name }. merge: { old owner id: current owner id } combines franchise takeovers into one all-time record. Orphaned rosters use ids like roster-<year>-<roster_id>. managerNames: { manager id: name } names a past manager in tenure history (orphaned rosters use roster-<year>-<roster_id>)."
