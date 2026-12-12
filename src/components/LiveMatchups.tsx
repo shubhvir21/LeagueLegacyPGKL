@@ -8,7 +8,7 @@ import { DEFAULT_MODEL } from '../lib/model'
 import { lineupSlots } from '../lib/lineup'
 import { playersOf, type PlayerInfo } from '../lib/players'
 import { selectWeekGames } from '../lib/scope'
-import { applyFinals, fetchEspnSnapshot, parseFinishedTeams, type EspnSnapshot, type GameSituation } from '../lib/situation'
+import { applyFinals, fetchEspnSnapshot, parseFinishedGames, parseFinishedTeams, type EspnSnapshot, type GameSituation } from '../lib/situation'
 import type { SleeperMatchup, SleeperRoster } from '../lib/sleeper'
 import { fmt, type League } from '../lib/stats'
 import { currentEra } from '../lib/tenure'
@@ -123,7 +123,8 @@ export function LiveMatchups() {
   // The feed carries other weeks' games; only this week's count towards a starter's projection.
   const dates = useMemo(() => new Set(gameDates), [gameDates])
   const finishedTeams = useMemo(() => parseFinishedTeams(espn.events, dates), [espn, dates])
-  const feed = useMemo(() => applyFinals(selectWeekGames(rawFeed, dates), finishedTeams), [rawFeed, finishedTeams, dates])
+  const finishedGames = useMemo(() => parseFinishedGames(espn.events, dates), [espn, dates])
+  const feed = useMemo(() => applyFinals(selectWeekGames(rawFeed, dates), finishedTeams, finishedGames), [rawFeed, finishedTeams, finishedGames, dates])
   const live = useMemo(() => indexBySleeperId(feed), [feed])
   // Fresh Sleeper numbers win; the nightly snapshot only fills gaps if the live fetch returned nothing for a player.
   const snapshot = week ? raw?.projections?.weeks[String(week)] : undefined

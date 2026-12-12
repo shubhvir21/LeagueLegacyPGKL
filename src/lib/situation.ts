@@ -1,9 +1,11 @@
 // Live game situation (clock, possession, down & distance) from ESPN's public scoreboard, which allows browser CORS.
 // The odds Worker only knows score and quarter, so this is a separate, display-only feed keyed by NFL team.
-import { normalizeTeam, type LiveFeed } from './live'
+import { normalizeTeam, type LiveFeed, type LiveGame } from './live'
 import { etDate } from './scope'
 
 const SCOREBOARD_URL = 'https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard'
+
+type GameInfo = LiveGame['game']
 
 export interface GameSituation {
   clock: string // e.g. "9:17"
@@ -14,7 +16,7 @@ export interface GameSituation {
   isRedZone: boolean
 }
 
-interface EspnCompetitor { id: string; team: { abbreviation: string } }
+interface EspnCompetitor { id: string; homeAway?: 'home' | 'away'; score?: string; team: { abbreviation: string } }
 export interface EspnEvent {
   date: string
   status: { displayClock: string; period: number; type: { state: string; name: string } }
@@ -31,6 +33,25 @@ export interface EspnEvent {
 export function parseFinishedTeams(events: EspnEvent[], dates: Set<string>): Set<string> {
   const teams = events.filter((e) => e.status.type.state === 'post' && dates.has(etDate(e.date))).flatMap((e) => e.competitions[0].competitors.map((c) => normalizeTeam(c.team.abbreviation)))
   return new Set(teams)
+}
+
+/** This week's finished games as ESPN reports them. */
+export function parseFinishedGames(events: EspnEvent[], dates: Set<string>): GameInfo[] {
+  return events.filter((e) => e.status.type.state === 'post' && dates.has(etDate(e.date))).flatMap((e) => {
+    const competitors = e.competitions[0].competitors
+    const away = competitors.find((c) => c.homeAway === 'away')
+    const home = competitors.find((c) => c.homeAway === 'home')
+    if (!away || !home) return []
+    const awayTeam = normalizeTeam(away.team.abbreviation), homeTeam = normalizeTeam(home.team.abbreviation)
+    return [{ eventId: `espn-${awayTeam}-${homeTeam}`, away: awayTeam, home: homeTeam, startsAt: e.date, status: 'final' as const, period: e.status.period, awayScore: Number(away.score), homeScore: Number(home.score) }]
+  })
+}
+
+const matchupKey = (game: GameInfo) => `${etDate(game.startsAt)} ${normalizeTeam(game.away)} ${normalizeTeam(game.home)}`
+
+function missingGames(carried: GameInfo[], finished: GameInfo[]): LiveFeed['games'] {
+  const known = new Set(carried.map(matchupKey))
+  return Object.fromEntries(finished.filter((game) => !known.has(matchupKey(game))).map((game) => [game.eventId, { game, players: [] }]))
 }
 
 export function parseSituations(events: EspnEvent[]): Map<string, GameSituation> {
@@ -57,8 +78,9 @@ export function parseSituations(events: EspnEvent[]): Map<string, GameSituation>
  * It also drops finished early games, leaving only a team's next-week game (status scheduled) to match against.
  * ESPN's scoreboard is this week's authority, so a live game with both teams finished, or any game involving a team
  * that already finished this week (it can only be a future week's), is closed out: status final, nothing remaining.
+ * A finished game the feed no longer carries at all is added back, so its players are not treated as yet to play.
  */
-export function applyFinals(feed: LiveFeed | null, finishedTeams: Set<string>): LiveFeed | null {
+export function applyFinals(feed: LiveFeed | null, finishedTeams: Set<string>, finishedGames: GameInfo[] = []): LiveFeed | null {
   if (!feed || finishedTeams.size === 0) return feed
   const isFinished = (abbr: string) => finishedTeams.has(normalizeTeam(abbr))
   const games = Object.fromEntries(Object.entries(feed.games).map(([id, lg]) => {
@@ -66,7 +88,7 @@ export function applyFinals(feed: LiveFeed | null, finishedTeams: Set<string>): 
     const isOver = (status === 'live' && isFinished(home) && isFinished(away)) || (status === 'scheduled' && (isFinished(home) || isFinished(away)))
     return [id, isOver ? { game: { ...lg.game, status: 'final' as const }, players: lg.players.map((r) => ({ ...r, remaining: 0, projected: r.actual })) } : lg]
   }))
-  return { ...feed, games }
+  return { ...feed, games: { ...games, ...missingGames(Object.values(games).map((g) => g.game), finishedGames) } }
 }
 
 export interface EspnSnapshot { events: EspnEvent[]; situations: Map<string, GameSituation> }

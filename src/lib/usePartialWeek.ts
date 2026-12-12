@@ -11,7 +11,7 @@ import type { PartialWeek } from './odds'
 import { buildPartialWeek } from './partial'
 import { playersOf } from './players'
 import { selectWeekGames } from './scope'
-import { applyFinals, fetchEspnSnapshot, parseFinishedTeams } from './situation'
+import { applyFinals, fetchEspnSnapshot, parseFinishedGames, parseFinishedTeams } from './situation'
 
 const REFRESH_MS = 60_000
 
@@ -35,7 +35,7 @@ export function usePartialWeek(enabled: boolean): PartialWeek | null {
       ])
       if (!alive || !season) return
       const dates = new Set(projections.gameDates)
-      const feed = applyFinals(selectWeekGames(rawFeed, dates), espn ? parseFinishedTeams(espn.events, dates) : new Set())
+      const feed = applyFinals(selectWeekGames(rawFeed, dates), espn ? parseFinishedTeams(espn.events, dates) : new Set(), espn ? parseFinishedGames(espn.events, dates) : [])
       const live = indexBySleeperId(feed)
       const teamGames = indexGamesByTeam(feed)
       const ctx = {
