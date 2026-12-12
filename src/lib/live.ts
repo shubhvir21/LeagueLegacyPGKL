@@ -130,6 +130,12 @@ export function buildTeamLines(m: SleeperMatchup, ctx: LineContext): StarterLine
   return m.starters.flatMap((id, i) => (id === EMPTY_SLOT ? [] : [buildStarterLine(id, m.starters_points[i] ?? 0, ctx)]))
 }
 
+/** One row per lineup slot, each side's line for that slot; an empty slot leaves a gap instead of shifting the rows below. */
+export function lineupRows(xSlots: string[], xLines: StarterLine[], ySlots: string[], yLines: StarterLine[]): [StarterLine | undefined, StarterLine | undefined][] {
+  const at = (slots: string[], lines: StarterLine[], i: number) => (slots[i] && slots[i] !== EMPTY_SLOT ? lines.find((l) => l.playerId === slots[i]) : undefined)
+  return Array.from({ length: Math.max(xSlots.length, ySlots.length) }, (_, i) => [at(xSlots, xLines, i), at(ySlots, yLines, i)])
+}
+
 /** Bench = rostered players who aren't starting, minus IR and taxi (they can't be started this week). */
 export function buildBenchLines(m: SleeperMatchup, roster: SleeperRoster | undefined, ctx: LineContext): StarterLine[] {
   const unavailable = new Set([...(roster?.reserve ?? []), ...(roster?.taxi ?? [])])
