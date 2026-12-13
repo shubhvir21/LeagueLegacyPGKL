@@ -897,6 +897,20 @@ a.story-beat-link:hover { border-color: var(--border-strong); color: var(--text)
 .elo-payouts b { font-size: 13px; }
 .elo-payouts b.pos { color: var(--pos, #3fb950); }
 .elo-payouts b.neg { color: var(--neg, #f85149); }
+.elo-rule { font: inherit; text-align: left; }
+.elo-payouts-v { width: 100%; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.elo-payouts-v th, .elo-payouts-v td { padding: 5px 8px; text-align: right; }
+.elo-payouts-v th:first-child, .elo-payouts-v td:first-child { text-align: left; }
+@media (max-width: 640px) {
+  .elo-rules { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .elo-rule { padding: 10px 12px; cursor: pointer; }
+  .elo-rule b { font-size: 18px; }
+  .elo-rule.open { grid-column: 1 / -1; border-color: var(--border-strong); }
+  .hide-sm { display: none; }
+  .pl-date { display: block; }
+  .elo-peaks table td, .elo-peaks table th { padding-left: 6px; padding-right: 6px; }
+  .elo-peaks td:nth-child(2) a { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .elo-tiers { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; }
 button.elo-chip { font: inherit; }
 
