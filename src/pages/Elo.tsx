@@ -20,8 +20,7 @@ export default function Elo() {
   const color = (fid: string) => COLORS[slot[fid] % COLORS.length]
   const years = [...new Set(Object.values(e.history).flat().map((p) => p.season))].sort((a, b) => b - a)
   const mobile = useMobile()
-  // Phones open on the latest season: four seasons of weekly points don't fit in 300px.
-  const [season, setSeason] = useState<'all' | number>(() => (isMobile() ? years[0] ?? 'all' : 'all'))
+  const [season, setSeason] = useState<'all' | number>('all')
   const [openRule, setOpenRule] = useState<string | null>(null)
   const [focus, setFocus] = useState<Set<string>>(new Set())
   const [archived, setArchived] = useState(false)
