@@ -7,7 +7,8 @@
 //
 // Finish: final placement pays out on a mirrored, zero-sum scale:
 //   1st +400 / 10th −400 · 2nd +250 / 9th −250 · 3rd +150 / 8th −150 · 4th +100 / 7th −100 · 5th +50 / 6th −50
-// Playoff games don't pay margin points; instead the finish is paid out as the bracket resolves.
+// Playoff games pay only the margin part of a game (0–23, the 12–35 scale minus its 12-point base,
+// since the finish already rewards the win); the finish itself is paid out as the bracket resolves.
 // After each playoff week a team holds the average payout of the places it can still finish in,
 // so by the last week everyone holds exactly their finish bonus.
 //
@@ -129,10 +130,11 @@ function compute(lg: League): EloResult {
     for (const week of weeks) {
       const wk = sg.filter((g) => g.week === week)
       for (const g of wk) {
-        if (g.playoff || g.aPts === g.bPts) continue
+        if (g.aPts === g.bPts) continue
         const [winner, loser] = g.aPts > g.bPts ? [g.a, g.b] : [g.b, g.a]
         const margin = Math.abs(g.aPts - g.bPts)
-        const pts = gameValue(margin)
+        // Playoff games pay only the margin part (0–23): the finish payout already covers the win.
+        const pts = gameValue(margin) - (g.playoff ? ELO.game[0] : 0)
         r[winner] = clamp(r[winner] + pts)
         r[loser] = clamp(r[loser] - pts)
         games.push({ season: s.year, week, winner, loser, margin, pts, playoff: g.playoff })

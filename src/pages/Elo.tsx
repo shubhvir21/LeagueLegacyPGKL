@@ -144,7 +144,7 @@ export default function Elo() {
             ['Matchup', `±${ELO.game[0]}–${ELO.game[1]}`, `Winner takes from loser. Scales with the margin, maxing out at a ${ELO.marginCap}-point win. Opponent rating doesn't matter.`],
             ['Median', `±${ELO.game[0]}–${ELO.game[1]}`, 'Scored like a matchup against the weekly median, by how far above or below it you finish. A 2-0 week averages about +44.'],
             ['All-play', `±${REG_BONUS[0]}`, 'Paid by all-play record rank (your record vs. every team, every week) after the regular season.'],
-            ['Finish', `±${FINISH[0]}`, 'Playoff games pay no margin points. The finish is credited week by week as the bracket narrows each team\'s possible places.'],
+            ['Finish', `±${FINISH[0]}`, `Playoff games pay only the margin part of a matchup (0–${ELO.game[1] - ELO.game[0]}), since winning is already rewarded here. The finish is credited week by week as the bracket narrows each team's possible places.`],
             ['New manager', `${ELO.start}`, `A franchise that changes hands resets to ${ELO.start} on a new line (tick Archived managers to see past ones). Nothing is redistributed, so the league average can drift.`],
           ].map(([label, value, text]) => (
             <div key={label} className="elo-rule">
