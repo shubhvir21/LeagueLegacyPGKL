@@ -5,6 +5,7 @@ import { useLeague } from '../lib/data'
 import { careers, fmt, pct, record, type CareerRow, type League, type Season, type TeamSeason } from '../lib/stats'
 import { Avatar, Card, MemberLink, Table, Tabs, Tip, Trophies, TIPS, type Col } from '../components/ui'
 import { teamRankings, type TeamRank } from '../lib/teamRank'
+import { isCurrentTenure, tenureOf } from '../lib/tenure'
 
 export const PALETTE = ['#7c8cff', '#3ddc97', '#f2c35b', '#ff7a8a', '#a78bfa', '#5ec8f2', '#ff9f5a', '#c6e66b', '#f0abfc', '#8a93a6', '#4fd1c5', '#e8b4b8']
 
@@ -229,8 +230,8 @@ function TeamRankings({ lg }: { lg: League }) {
       key: 'team', label: 'Team', sort: (r) => r.t.teamName.toLowerCase(),
       render: (r) => (
         <Link to={`/season/${r.t.season}/team/${r.t.memberId}`} className="member-link">
-          <Avatar id={r.t.memberId} />
-          <span className="rank-team">{r.t.teamName}<span className="muted small">{lg.memberById[r.t.memberId]?.name}</span></span>
+          {isCurrentTenure(lg, r.t.season, r.t.memberId) ? <Avatar id={r.t.memberId} /> : <span className="avatar avatar-fallback" style={{ width: 24, height: 24, fontSize: 9.6 }}>{(managerName(lg, r.t) ?? '?').slice(0, 2).toUpperCase()}</span>}
+          <span className="rank-team">{r.t.teamName}<span className="muted small">{managerName(lg, r.t)}</span></span>
         </Link>
       ),
     },
@@ -261,3 +262,7 @@ function RankFinish({ r, lg }: { r: TeamRank; lg: League }) {
   const cls = f === 1 ? 'gold' : f === 2 ? 'silver' : f === 3 ? 'bronze' : ''
   return <span className={`rank ${cls}`}>{s.toiletBowlLoser === r.t.memberId ? 'Toilet' : f}</span>
 }
+
+/** Who actually ran the team that season (a past manager, not the franchise's current one). */
+const managerName = (lg: League, t: TeamSeason) =>
+  isCurrentTenure(lg, t.season, t.memberId) ? lg.memberById[t.memberId]?.name : tenureOf(lg, t.season, t.memberId)?.name ?? lg.memberById[t.memberId]?.name
