@@ -2,7 +2,8 @@
 //
 // Games: every regular-season game moves points from the loser to the winner. Who you beat doesn't
 // matter (no upset bonus); how much you won by does: 12 → 35, scaling linearly up to a 60-point
-// margin. Median games: ±10 for finishing above / below the weekly median.
+// margin. Median games: scored like a game against the weekly median, 12–35 by distance from it
+// (gains and losses scaled to the same total so each week stays zero-sum).
 //
 // Finish: final placement pays out on a mirrored, zero-sum scale:
 //   1st +400 / 10th −400 · 2nd +250 / 9th −250 · 3rd +150 / 8th −150 · 4th +100 / 7th −100 · 5th +50 / 6th −50
@@ -10,8 +11,8 @@
 // After each playoff week a team holds the average payout of the places it can still finish in,
 // so by the last week everyone holds exactly their finish bonus.
 //
-// Regular-season bonuses, paid after the last regular-season week: all-play record (your record
-// had you played every team every week) and total points for each pay +100 / +75 / +50 / +25 / 0 / 0 / −25 / −50 / −75 / −100 by rank.
+// Regular-season bonus, paid after the last regular-season week: all-play record (your record
+// had you played every team every week) pays +100 / +75 / +50 / +25 / 0 / 0 / −25 / −50 / −75 / −100 by rank.
 //
 // Everyone starts at 2000. Before each new season ratings regress 10% toward 2000. Ratings are
 // kept within 0–5000.
@@ -22,7 +23,7 @@ import type { League, Season } from './stats'
 import type { BracketMatch } from './sleeper'
 import { managerOf } from './tenure'
 
-export const ELO = { start: 2000, min: 0, max: 5000, regress: 0.1, median: 10, marginCap: 60, game: [12, 35] }
+export const ELO = { start: 2000, min: 0, max: 5000, regress: 0.1, marginCap: 60, game: [12, 35] }
 export const TIERS = [
   { name: 'Dynasty', min: 3000 },
   { name: 'Contender', min: 2000 },
@@ -51,7 +52,7 @@ const gameValue = (margin: number) => ELO.game[0] + (ELO.game[1] - ELO.game[0]) 
 export const FINISH = [400, 250, 150, 100, 50]
 export const finishBonus = (place: number, teams: number) => (place <= teams / 2 ? FINISH[place - 1] ?? 0 : -(FINISH[teams - place] ?? 0))
 
-/** All-play / points-for bonus by rank: the top four earn, the mirror places in the bottom four lose the same. */
+/** All-play bonus by rank: the top four earn, the mirror places in the bottom four lose the same. */
 export const REG_BONUS = [100, 75, 50, 25]
 export const regBonus = (rank: number, teams: number) => (rank <= teams / 2 ? REG_BONUS[rank - 1] ?? 0 : -(REG_BONUS[teams - rank] ?? 0))
 
@@ -136,20 +137,24 @@ function compute(lg: League): EloResult {
         r[loser] = clamp(r[loser] - pts)
         games.push({ season: s.year, week, winner, loser, margin, pts, playoff: g.playoff })
       }
-      // Median game: above the weekly median gains, below it loses.
+      // Median game: a game against the weekly median, with the distance from it as the margin.
       if (median && !wk.some((g) => g.playoff)) {
         const pts = ids.map((id) => wk.find((g) => g.a === id)?.aPts ?? wk.find((g) => g.b === id)?.bPts ?? 0)
         const sorted = [...pts].sort((a, b) => b - a)
         const line = (sorted[Math.floor(ids.length / 2) - 1] + sorted[Math.floor(ids.length / 2)]) / 2
-        ids.forEach((id, i) => { r[id] = clamp(r[id] + (pts[i] > line ? ELO.median : -ELO.median)) })
+        // Scored like a head-to-head game against the median, using distance from it as the margin.
+        // Gains and losses are scaled to the same total so the week stays zero-sum.
+        const raw = pts.map((p) => gameValue(Math.abs(p - line)) * (p > line ? 1 : -1))
+        const up = raw.filter((v) => v > 0).reduce((x, v) => x + v, 0), down = -raw.filter((v) => v < 0).reduce((x, v) => x + v, 0)
+        const total = (up + down) / 2
+        ids.forEach((id, i) => { r[id] = clamp(r[id] + raw[i] * (raw[i] > 0 ? total / (up || 1) : total / (down || 1))) })
       }
-      // End of the regular season: all-play record and points-for bonuses.
+      // End of the regular season: all-play record bonus.
       if (week === s.playoffStart - 1 && weeks.includes(week)) {
-        const byPf = [...s.teamSeasons].sort((a, b) => b.pf - a.pf)
-        const apPct = (t: (typeof byPf)[number]) => (t.apW + t.apT / 2) / (t.apW + t.apL + t.apT || 1)
+        const apPct = (t: (typeof s.teamSeasons)[number]) => (t.apW + t.apT / 2) / (t.apW + t.apL + t.apT || 1)
         const byAp = [...s.teamSeasons].sort((a, b) => apPct(b) - apPct(a) || b.pf - a.pf)
         for (const t of s.teamSeasons) {
-          r[t.memberId] = clamp(r[t.memberId] + regBonus(byAp.indexOf(t) + 1, s.teams) + regBonus(byPf.indexOf(t) + 1, s.teams))
+          r[t.memberId] = clamp(r[t.memberId] + regBonus(byAp.indexOf(t) + 1, s.teams))
         }
       }
       // Playoff weeks: pay out the finish as the bracket narrows each team's possible places.

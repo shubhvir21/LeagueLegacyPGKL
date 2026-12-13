@@ -137,8 +137,8 @@ export default function Elo() {
           <li><b>Start:</b> everyone begins at {ELO.start}. Ratings stay within {ELO.min}–{ELO.max}, and each offseason they move {ELO.regress * 100}% back toward {ELO.start}.</li>
           <li><b>New managers:</b> a franchise that changes hands resets to {ELO.start}: the old manager's line ends and a new one starts (tick Archived managers to see past ones). Nothing is redistributed, so the league average can drift from {ELO.start}.</li>
           <li><b>Regular-season games:</b> the winner takes {ELO.game[0]}–{ELO.game[1]} points from the loser, scaling with the margin up to a {ELO.marginCap}-point win. Opponent rating doesn't matter.</li>
-          <li><b>Median games:</b> ±{ELO.median} for scoring above or below the weekly median.</li>
-          <li><b>End of regular season:</b> all-play record rank and points-for rank each pay {bonusScale(REG_BONUS)}.</li>
+          <li><b>Median games:</b> scored like a game against the weekly median: {ELO.game[0]}–{ELO.game[1]} points by how far above or below it you finish, so a 2-0 week averages about +44.</li>
+          <li><b>End of regular season:</b> all-play record rank pays {bonusScale(REG_BONUS)}.</li>
           <li><b>Final finish:</b> {bonusScale(FINISH)}. Playoff games pay no margin points; instead the finish is credited week by week as the bracket narrows each team's possible places.</li>
           <li><b>Tiers:</b> {[...TIERS].map((t, i, a) => `${t.name} ${t.min ? (i ? `${t.min}–${a[i - 1].min - 1}` : `${t.min}+`) : `below ${a[i - 1].min}`}`).join(' · ')}.</li>
         </ul>
