@@ -1,5 +1,5 @@
 // Franchise Elo: full-size rating chart, per-season view, and how the rating is calculated.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Brush, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLeague } from '../lib/data'
@@ -132,24 +132,46 @@ export default function Elo() {
         </div>
       </Card>
 
-      <Card title="How It's Calculated" sub="A zero-sum rating: every point one team gains, another loses, so the league average is always the starting rating.">
-        <ul className="elo-rules">
-          <li><b>Start:</b> everyone begins at {ELO.start}. Ratings stay within {ELO.min}–{ELO.max}, and each offseason they move {ELO.regress * 100}% back toward {ELO.start}.</li>
-          <li><b>New managers:</b> a franchise that changes hands resets to {ELO.start}: the old manager's line ends and a new one starts (tick Archived managers to see past ones). Nothing is redistributed, so the league average can drift from {ELO.start}.</li>
-          <li><b>Regular-season games:</b> the winner takes {ELO.game[0]}–{ELO.game[1]} points from the loser, scaling with the margin up to a {ELO.marginCap}-point win. Opponent rating doesn't matter.</li>
-          <li><b>Median games:</b> scored like a game against the weekly median: {ELO.game[0]}–{ELO.game[1]} points by how far above or below it you finish, so a 2-0 week averages about +44.</li>
-          <li><b>End of regular season:</b> all-play record rank pays {bonusScale(REG_BONUS)}.</li>
-          <li><b>Final finish:</b> {bonusScale(FINISH)}. Playoff games pay no margin points; instead the finish is credited week by week as the bracket narrows each team's possible places.</li>
-          <li><b>Tiers:</b> {[...TIERS].map((t, i, a) => `${t.name} ${t.min ? (i ? `${t.min}–${a[i - 1].min - 1}` : `${t.min}+`) : `below ${a[i - 1].min}`}`).join(' · ')}.</li>
-        </ul>
+      <Card title="How It's Calculated" sub="Win your matchup, beat the median, finish high.">
+        <div className="elo-rules">
+          {[
+            ['Start', `${ELO.start}`, `Everyone starts here. Ratings stay within ${ELO.min}–${ELO.max} and move ${ELO.regress * 100}% back toward ${ELO.start} each offseason.`],
+            ['Matchup', `±${ELO.game[0]}–${ELO.game[1]}`, `Winner takes from loser. Scales with the margin, maxing out at a ${ELO.marginCap}-point win. Opponent rating doesn't matter.`],
+            ['Median', `±${ELO.game[0]}–${ELO.game[1]}`, 'Scored like a matchup against the weekly median, by how far above or below it you finish. A 2-0 week averages about +44.'],
+            ['All-play', `±${REG_BONUS[0]}`, 'Paid by all-play record rank (your record vs. every team, every week) after the regular season.'],
+            ['Finish', `±${FINISH[0]}`, 'Playoff games pay no margin points. The finish is credited week by week as the bracket narrows each team\'s possible places.'],
+            ['New manager', `${ELO.start}`, `A franchise that changes hands resets to ${ELO.start} on a new line (tick Archived managers to see past ones). Nothing is redistributed, so the league average can drift.`],
+          ].map(([label, value, text]) => (
+            <div key={label} className="elo-rule">
+              <span className="muted small">{label}</span>
+              <b>{value}</b>
+              <span className="small">{text}</span>
+            </div>
+          ))}
+        </div>
+        <div className="elo-payouts">
+          <span />
+          {Array.from({ length: 10 }, (_, i) => <span key={i} className="muted small">{ordinal(i + 1)}</span>)}
+          {([['All-play', REG_BONUS], ['Finish', FINISH]] as const).map(([label, top]) => (
+            <Fragment key={label}>
+              <span className="muted small">{label}</span>
+              {payouts(top).map((v, i) => <b key={i} className={v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}>{v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'}</b>)}
+            </Fragment>
+          ))}
+        </div>
+        <div className="elo-tiers">
+          {[...TIERS].map((t, i, a) => (
+            <span key={t.name}><span className={`tier-tag ${t.name.toLowerCase()}`}>{t.name}</span> <span className="muted small">{t.min ? (i ? `${t.min}–${a[i - 1].min - 1}` : `${t.min}+`) : `<${a[i - 1].min}`}</span></span>
+          ))}
+        </div>
       </Card>
     </div>
   )
 }
 
-/** "+100 / +75 / … / −100" across a 10-team league, from the top-half amounts. */
-function bonusScale(top: number[]) {
+/** Payouts for places 1–10: the top-half amounts, mirrored as losses for the bottom half. */
+function payouts(top: readonly number[]) {
   const half = Array.from({ length: 5 }, (_, i) => top[i] ?? 0)
-  return [...half, ...[...half].reverse().map((v) => -v)].map((v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0')).join(' / ')
+  return [...half, ...[...half].reverse().map((v) => -v)]
 }
-
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`

@@ -889,8 +889,15 @@ a.story-beat-link:hover { border-color: var(--border-strong); color: var(--text)
 .tier-tag.rebuilding { background: rgba(255, 122, 138, .14); color: var(--neg); }
 @media (max-width: 640px) { .elo-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); } .elo-chip { white-space: nowrap; } }
 
-.elo-rules { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--text-2); line-height: 1.5; }
-.elo-rules b { color: var(--text); }
+.elo-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.elo-rule { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2); line-height: 1.4; }
+.elo-rule b { font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+.elo-payouts { display: grid; grid-template-columns: auto repeat(10, minmax(0, 1fr)); gap: 6px 4px; align-items: center; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); text-align: center; font-variant-numeric: tabular-nums; overflow-x: auto; }
+.elo-payouts > span:nth-child(11n + 1) { text-align: left; padding-right: 10px; }
+.elo-payouts b { font-size: 13px; }
+.elo-payouts b.pos { color: var(--pos, #3fb950); }
+.elo-payouts b.neg { color: var(--neg, #f85149); }
+.elo-tiers { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; }
 button.elo-chip { font: inherit; }
 
 .forbes-pillars { display: grid; }
