@@ -3,7 +3,7 @@ import type { RawData, RawSeason, BracketMatch } from './sleeper'
 import { ELO, franchiseElo } from './elo'
 import { teamRankings } from './teamRank'
 import overrides from '../members.json'
-import { currentEra } from './tenure'
+import { currentEra, tenureOf, tenures } from './tenure'
 
 export interface Member {
   id: string // Sleeper user_id — stable across seasons
@@ -359,18 +359,36 @@ export interface CareerRow {
   avgScore: number // average season score over completed seasons
   scored: number
   elo: number
+  key: string // franchise id, or franchise|manager for an archived manager's run
+  archived: boolean // a past manager of the franchise (only with byManager)
+  left: number | null // last season of an archived manager
 }
 
-export function careers(lg: League): CareerRow[] {
+/**
+ * All-time numbers per franchise. With `byManager`, each franchise is split by manager tenure: the
+ * current manager keeps the franchise row and every past manager gets an archived row of their own.
+ */
+export function careers(lg: League, { byManager = false } = {}): CareerRow[] {
   const rows: Record<string, CareerRow> = {}
+  const keyOf = (year: number, id: string) => {
+    if (!byManager) return id
+    const t = tenureOf(lg, year, id)
+    return !t || t === tenures(lg, id).at(-1) ? id : `${id}|${t.managerId}`
+  }
   for (const s of lg.seasons) {
     for (const t of s.teamSeasons) {
-      const r = (rows[t.memberId] ??= {
-        member: lg.memberById[t.memberId] ?? { id: t.memberId, name: t.teamName, avatar: null },
+      const key = keyOf(s.year, t.memberId)
+      const archived = key !== t.memberId
+      const r = (rows[key] ??= {
+        member: archived
+          ? { id: t.memberId, name: tenureOf(lg, s.year, t.memberId)?.name ?? t.teamName, avatar: null }
+          : lg.memberById[t.memberId] ?? { id: t.memberId, name: t.teamName, avatar: null },
+        key, archived, left: archived ? tenureOf(lg, s.year, t.memberId)!.to : null,
         seasons: [], wins: 0, losses: 0, ties: 0, apW: 0, apL: 0, apT: 0, pf: 0, pa: 0, games: 0,
         playoffs: 0, playoffW: 0, playoffL: 0, titles: 0, seconds: 0, thirds: 0, avgFinish: null, avgScore: 0, scored: 0,
-        elo: lg.elo[t.memberId] ?? ELO.start,
+        elo: archived ? t.eloEnd : lg.elo[t.memberId] ?? ELO.start,
       })
+      if (archived && s.year === r.left) r.elo = t.eloEnd // rating when they left
       r.seasons.push(s.year)
       r.wins += t.wins; r.losses += t.losses; r.ties += t.ties
       r.apW += t.apW; r.apL += t.apL; r.apT += t.apT
@@ -385,11 +403,12 @@ export function careers(lg: League): CareerRow[] {
   // Playoff record excludes the 5th-place game.
   for (const g of lg.games.filter((g) => g.bracket === 'winners' && g.place !== 5)) {
     const aw = g.aPts > g.bPts
-    if (rows[g.a]) aw ? rows[g.a].playoffW++ : rows[g.a].playoffL++
-    if (rows[g.b]) aw ? rows[g.b].playoffL++ : rows[g.b].playoffW++
+    const a = rows[keyOf(g.season, g.a)], b = rows[keyOf(g.season, g.b)]
+    if (a) aw ? a.playoffW++ : a.playoffL++
+    if (b) aw ? b.playoffL++ : b.playoffW++
   }
   for (const r of Object.values(rows)) {
-    const finished = lg.seasons.flatMap((s) => s.teamSeasons).filter((t) => t.memberId === r.member.id && t.finalRank != null)
+    const finished = lg.seasons.flatMap((s) => s.teamSeasons).filter((t) => keyOf(t.season, t.memberId) === r.key && t.finalRank != null)
     r.avgFinish = finished.length ? finished.reduce((a, t) => a + (t.finalRank ?? 0), 0) / finished.length : null
     r.avgScore = r.scored ? r.avgScore / r.scored : 0
     r.seasons.sort()

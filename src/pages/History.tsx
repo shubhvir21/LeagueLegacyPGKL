@@ -22,7 +22,10 @@ type Metric = keyof typeof METRICS
 
 export default function History() {
   const lg = useLeague()
-  const rows = careers(lg)
+  const [archived, setArchived] = useState(false)
+  // Records follow the manager: past managers get their own archived rows, hidden by default.
+  const all = careers(lg, { byManager: true })
+  const rows = all.filter((r) => archived || !r.archived)
   const [tab, setTab] = useState<(typeof STANDINGS_TABS)[number]>('All-Time')
   const [seasonTab, setSeasonTab] = useState<(typeof SEASON_TABS)[number]>('Champions')
   const [metric, setMetric] = useState<Metric>('Season Score')
@@ -40,10 +43,13 @@ export default function History() {
     },
     Advanced: { sort: (a, b) => b.avgScore - a.avgScore, tip: 'Advanced rank: average season score.' },
   }
-  const standing = Object.fromEntries([...rows].sort(ORDER[tab].sort).map((r, i) => [r.member.id, i + 1]))
+    // Only active managers are ranked; archived rows show a dash and sort to the bottom.
+  const standing: Record<string, number> = Object.fromEntries([...rows].filter((r) => !r.archived).sort(ORDER[tab].sort).map((r, i) => [r.key, i + 1]))
   const base: Col<CareerRow>[] = [
-    { key: 'rank', label: '#', render: (r) => <b>{standing[r.member.id]}</b>, sort: (r) => -standing[r.member.id], tip: `${ORDER[tab].tip} It stays with each member when you sort by another column.` },
-    { key: 'team', label: 'Member', render: (r) => <MemberLink id={r.member.id} />, sort: (r) => r.member.name.toLowerCase() },
+    { key: 'rank', label: '#', render: (r) => (r.archived ? <span className="muted">–</span> : <b>{standing[r.key]}</b>), sort: (r) => -(standing[r.key] ?? 999), tip: `${ORDER[tab].tip} It stays with each member when you sort by another column.` },
+    { key: 'team', label: 'Member', render: (r) => (r.archived
+      ? <span><Link to={`/member/${r.member.id}`} className="member-link"><span>{r.member.name}</span></Link> <span className="muted small">left {r.left}</span></span>
+      : <MemberLink id={r.member.id} />), sort: (r) => r.member.name.toLowerCase() },
   ]
   const cols: Record<typeof tab, Col<CareerRow>[]> = {
     'All-Time': [
@@ -80,10 +86,15 @@ export default function History() {
       <h1>League History</h1>
       <Card
         title="Standings"
-        sub="Every manager's all-time numbers. Click a column header to sort; click again to flip high/low."
+        sub="Every manager's all-time numbers, counting only their own seasons. Click a column header to sort; click again to flip high/low."
+        right={all.some((r) => r.archived) && (
+          <label className="muted small" style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}>
+            <input type="checkbox" checked={archived} onChange={(ev) => setArchived(ev.target.checked)} />Archived managers
+          </label>
+        )}
       >
         <Tabs tabs={STANDINGS_TABS} value={tab} onChange={setTab} />
-        <Table key={tab} rows={rows} cols={cols[tab]} initialSort="rank" rowKey={(r) => r.member.id} />
+        <Table key={tab} rows={rows} cols={cols[tab]} initialSort="rank" rowKey={(r) => r.key} rowStyle={(r) => (r.archived ? { opacity: 0.6 } : undefined)} />
       </Card>
 
       <TeamRankings lg={lg} />

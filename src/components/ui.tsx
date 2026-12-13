@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/data'
@@ -138,7 +138,7 @@ export interface Col<R> {
 
 const STICKY_KEYS = new Set(['m', 'p', 'member', 'team', 'player', 'name'])
 
-export function Table<R>({ rows, cols, initialSort, initialAsc = false, rowKey }: { rows: R[]; cols: Col<R>[]; initialSort?: string; initialAsc?: boolean; rowKey: (r: R) => string }) {
+export function Table<R>({ rows, cols, initialSort, initialAsc = false, rowKey, rowStyle }: { rows: R[]; cols: Col<R>[]; initialSort?: string; initialAsc?: boolean; rowKey: (r: R) => string; rowStyle?: (r: R) => CSSProperties | undefined }) {
   const [sortKey, setSortKey] = useState(initialSort)
   const [desc, setDesc] = useState(!initialAsc)
   const col = cols.find((c) => c.key === sortKey)
@@ -177,7 +177,7 @@ export function Table<R>({ rows, cols, initialSort, initialAsc = false, rowKey }
         </thead>
         <tbody>
           {sorted.map((r, i) => (
-            <tr key={rowKey(r)}>
+            <tr key={rowKey(r)} style={rowStyle?.(r)}>
               {cols.map((c) => <td key={c.key} className={cls(c)}>{c.render(r, i)}</td>)}
             </tr>
           ))}
