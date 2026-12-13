@@ -22,6 +22,7 @@ export default function Elo() {
   const [season, setSeason] = useState<'all' | number>('all')
   const [focus, setFocus] = useState<Set<string>>(new Set())
   const [archived, setArchived] = useState(false)
+  const [rules, setRules] = useState(false)
   // One line per manager tenure: a takeover ends the old manager's line and starts a new one.
   const all: Series[] = Object.keys(e.history).flatMap((fid) => {
     const runs = tenures(lg, fid)
@@ -132,7 +133,11 @@ export default function Elo() {
         </div>
       </Card>
 
-      <Card title="How It's Calculated" sub="Win your matchup, beat the median, finish high.">
+      <Card
+        title="How It's Calculated" sub="Win your matchup, beat the median, finish high."
+        right={<button type="button" className="elo-chip" style={{ cursor: 'pointer' }} aria-expanded={rules} onClick={() => setRules((v) => !v)}>{rules ? 'Hide' : 'Show'} rules <span aria-hidden>{rules ? '▴' : '▾'}</span></button>}
+      >
+        {rules && <>
         <div className="elo-rules">
           {[
             ['Start', `${ELO.start}`, `Everyone starts here. Ratings stay within ${ELO.min}–${ELO.max} and move ${ELO.regress * 100}% back toward ${ELO.start} each offseason.`],
@@ -164,6 +169,7 @@ export default function Elo() {
             <span key={t.name}><span className={`tier-tag ${t.name.toLowerCase()}`}>{t.name}</span> <span className="muted small">{t.min ? (i ? `${t.min}–${a[i - 1].min - 1}` : `${t.min}+`) : `<${a[i - 1].min}`}</span></span>
           ))}
         </div>
+        </>}
       </Card>
     </div>
   )
