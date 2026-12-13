@@ -168,10 +168,17 @@ function SeasonTable({ lg, mode }: { lg: League; mode: 'Champions' | 'Chumpions'
 function TrendChart({ lg, metric }: { lg: League; metric: Metric }) {
   const { get, reversed } = METRICS[metric]
   const years = [...lg.seasons].reverse()
+  // One line per manager: a past manager's seasons get their own faded line in the franchise's color.
   const ids = [...new Set(years.flatMap((s) => s.teamSeasons.map((t) => t.memberId)))]
+  const keyOf = (t: TeamSeason) => (isCurrentTenure(lg, t.season, t.memberId) ? t.memberId : `${t.memberId}|${tenureOf(lg, t.season, t.memberId)?.managerId}`)
+  const lines = new Map<string, { fid: string; name: string; past: boolean }>()
+  for (const s of years) for (const t of s.teamSeasons) {
+    const k = keyOf(t)
+    if (!lines.has(k)) lines.set(k, { fid: t.memberId, name: managerName(lg, t) ?? t.teamName, past: k !== t.memberId })
+  }
   const data = years.map((s) => {
     const row: Record<string, number | string | null> = { season: String(s.year) }
-    for (const t of s.teamSeasons) row[t.memberId] = get(t)
+    for (const t of s.teamSeasons) row[keyOf(t)] = get(t)
     return row
   })
   if (years.length < 2) return <p className="muted">Trends appear once there are two or more seasons.</p>
@@ -187,9 +194,10 @@ function TrendChart({ lg, metric }: { lg: League; metric: Metric }) {
           itemSorter={(item) => (reversed ? 1 : -1) * Number(item.value ?? 0)}
         />
         <Legend />
-        {ids.map((id, i) => (
-          <Line key={id} dataKey={id} name={lg.memberById[id]?.name} stroke={PALETTE[i % PALETTE.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-        ))}
+        {[...lines].map(([k, l]) => {
+          const c = PALETTE[ids.indexOf(l.fid) % PALETTE.length]
+          return <Line key={k} dataKey={k} name={l.past ? `${l.name} (past)` : l.name} stroke={c} strokeOpacity={l.past ? 0.45 : 1} strokeWidth={2} dot={{ r: 3, fillOpacity: l.past ? 0.45 : 1 }} connectNulls />
+        })}
       </LineChart>
     </ResponsiveContainer>
   )
