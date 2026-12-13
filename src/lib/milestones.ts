@@ -1,7 +1,10 @@
 // Milestone races: who reached each mark (50 wins, 100 wins, ...) in the fewest weeks.
 // Regular-season races count only regular-season weeks; the playoff races count every week.
+// Races are per manager and only active managers run them: a new manager starts from zero, and
+// "weeks" counts only the weeks that manager actually played.
 import type { League } from './stats'
 import { teamWeeks } from './records'
+import { managerKey } from './tenure'
 
 export interface Finisher { memberId: string; weeks: number; season: number; week: number; place: number }
 export interface Chaser { memberId: string; have: number }
@@ -12,7 +15,8 @@ interface Tick { season: number; week: number; idx: number; gain: Record<string,
 
 export function buildMilestones(lg: League): Race[] {
   const ids = lg.members.map((m) => m.id)
-  const tw = teamWeeks(lg)
+  // Past managers' weeks are keyed apart (franchise|manager), so they never count toward the current one.
+  const tw = teamWeeks(lg).map((t) => ({ ...t, memberId: managerKey(lg, t.season, t.memberId), oppId: managerKey(lg, t.season, t.oppId) }))
   const reg = tw.filter((t) => !t.playoff)
   const medianOn = new Set(lg.seasons.filter((s) => s.teamSeasons.some((t) => t.medW + t.medL > 0)).map((s) => s.year))
 
@@ -46,13 +50,16 @@ export function buildMilestones(lg: League): Race[] {
 
   const race = (id: string, title: string, unit: string, step: number, positive: boolean, tk: Tick[]): Race => {
     const total: Record<string, number> = Object.fromEntries(ids.map((x) => [x, 0]))
+    const played: Record<string, number> = {} // weeks this manager has played in this race
     const reached: Record<number, (Finisher & { over: number })[]> = {}
     for (const t of tk) {
       for (const [m, g] of Object.entries(t.gain)) {
-        const before = total[m] ?? 0
+        if (!(m in total)) continue // past managers don't race
+        played[m] = (played[m] ?? 0) + 1
+        const before = total[m]
         total[m] = before + g
         for (let mk = (Math.floor(before / step) + 1) * step; mk <= total[m]; mk += step) {
-          ;(reached[mk] ??= []).push({ memberId: m, weeks: t.idx, season: t.season, week: t.week, place: 0, over: total[m] })
+          ;(reached[mk] ??= []).push({ memberId: m, weeks: played[m], season: t.season, week: t.week, place: 0, over: total[m] })
         }
       }
     }

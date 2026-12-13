@@ -21,7 +21,7 @@ export default function RecordBook() {
   const holders = recordHolders(defs)
   const count = (c: string, positive: boolean) => defs.filter((d) => d.category === c && d.positive === positive).length
 
-  const holderRows = careers(lg).map((r) => ({ id: r.member.id, ...(holders[r.member.id] ?? { pos: 0, neg: 0, posTop: 0, negTop: 0 }) }))
+  const holderRows = careers(lg, { byManager: true }).map((r) => ({ id: r.key, ...(holders[r.key] ?? { pos: 0, neg: 0, posTop: 0, negTop: 0 }) }))
   const cols: Col<(typeof holderRows)[number]>[] = [
     { key: 'm', label: 'Member', render: (r) => <MemberLink id={r.id} /> },
     { key: 'pos', label: 'Records Held', render: (r) => <span className="pos"><b>{r.pos}</b></span>, sort: (r) => r.pos, tip: 'Positive records where this member holds #1 (ties count).' },

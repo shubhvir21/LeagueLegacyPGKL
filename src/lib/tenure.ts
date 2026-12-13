@@ -74,3 +74,22 @@ export const takeovers = (lg: League) =>
 /** Whether both sides of a game were run by their franchise's current manager. */
 export const currentEra = (lg: League, g: { season: number; a: string; b: string }) =>
   isCurrentTenure(lg, g.season, g.a) && isCurrentTenure(lg, g.season, g.b)
+
+/**
+ * Manager key for a franchise's season: the franchise id for its current manager, or
+ * `franchise|manager` for a past manager, so records and totals follow the person.
+ */
+export const managerKey = (lg: League, year: number, memberId: string) => {
+  const t = tenureOf(lg, year, memberId)
+  return !t || t === tenures(lg, memberId).at(-1) ? memberId : `${memberId}|${t.managerId}`
+}
+/** The franchise behind a manager key. */
+export const franchiseOf = (key: string) => key.split('|')[0]
+/** Whether a manager key belongs to a past manager. */
+export const isPastKey = (key: string) => key.includes('|')
+/** Display name for a manager key. */
+export const managerLabel = (lg: League, key: string) => {
+  if (!isPastKey(key)) return lg.memberById[key]?.name ?? '?'
+  const [fid, mid] = key.split('|')
+  return tenures(lg, fid).find((t) => t.managerId === mid)?.name ?? lg.memberById[fid]?.name ?? '?'
+}

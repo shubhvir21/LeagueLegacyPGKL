@@ -3,7 +3,7 @@ import type { RawData, RawSeason, BracketMatch } from './sleeper'
 import { ELO, franchiseElo } from './elo'
 import { teamRankings } from './teamRank'
 import overrides from '../members.json'
-import { currentEra, tenureOf, tenures } from './tenure'
+import { currentEra, managerKey, tenureOf } from './tenure'
 
 export interface Member {
   id: string // Sleeper user_id — stable across seasons
@@ -370,11 +370,7 @@ export interface CareerRow {
  */
 export function careers(lg: League, { byManager = false } = {}): CareerRow[] {
   const rows: Record<string, CareerRow> = {}
-  const keyOf = (year: number, id: string) => {
-    if (!byManager) return id
-    const t = tenureOf(lg, year, id)
-    return !t || t === tenures(lg, id).at(-1) ? id : `${id}|${t.managerId}`
-  }
+  const keyOf = (year: number, id: string) => (byManager ? managerKey(lg, year, id) : id)
   for (const s of lg.seasons) {
     for (const t of s.teamSeasons) {
       const key = keyOf(s.year, t.memberId)

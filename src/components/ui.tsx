@@ -1,3 +1,4 @@
+import { franchiseOf, isPastKey, managerLabel } from '../lib/tenure'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
@@ -17,6 +18,16 @@ export function Avatar({ id, size = 24 }: { id: string; size?: number }) {
 export function MemberLink({ id, avatar = true }: { id: string | null; avatar?: boolean }) {
   const lg = useLeague()
   if (!id) return <span className="muted">—</span>
+  // A past manager's key (franchise|manager): their own name, initials, and the franchise's page.
+  if (isPastKey(id)) {
+    const name = managerLabel(lg, id)
+    return (
+      <Link to={`/member/${franchiseOf(id)}`} className="member-link">
+        {avatar && <span className="avatar avatar-fallback" style={{ width: 24, height: 24, fontSize: 9.6 }}>{name.slice(0, 2).toUpperCase()}</span>}
+        <span>{name}</span>
+      </Link>
+    )
+  }
   return (
     <Link to={`/member/${id}`} className="member-link">
       {avatar && <Avatar id={id} />}
