@@ -155,7 +155,7 @@ function SeasonTable({ lg, mode }: { lg: League; mode: 'Champions' | 'Chumpions'
               {cols.map((c) => {
                 const id = c.get(s)
                 const placement = ['Champion', 'Runner-up', 'Third', 'Toilet Bowl Loser'].includes(c.label)
-                return <td key={c.label}>{placement && !s.complete ? <span className="muted">—</span> : <MemberLink id={id} />}</td>
+                return <td key={c.label}>{placement && !s.complete ? <span className="muted">—</span> : <SeasonManager lg={lg} year={s.year} id={id} />}</td>
               })}
             </tr>
           ))}
@@ -266,3 +266,15 @@ function RankFinish({ r, lg }: { r: TeamRank; lg: League }) {
 /** Who actually ran the team that season (a past manager, not the franchise's current one). */
 const managerName = (lg: League, t: TeamSeason) =>
   isCurrentTenure(lg, t.season, t.memberId) ? lg.memberById[t.memberId]?.name : tenureOf(lg, t.season, t.memberId)?.name ?? lg.memberById[t.memberId]?.name
+
+/** A member link that names whoever ran the franchise that season, past managers included. */
+function SeasonManager({ lg, year, id }: { lg: League; year: number; id: string | null }) {
+  if (!id || isCurrentTenure(lg, year, id)) return <MemberLink id={id} />
+  const name = tenureOf(lg, year, id)?.name ?? lg.memberById[id]?.name ?? 'Unknown'
+  return (
+    <Link to={`/member/${id}`} className="member-link">
+      <span className="avatar avatar-fallback" style={{ width: 24, height: 24, fontSize: 9.6 }}>{name.slice(0, 2).toUpperCase()}</span>
+      <span>{name}</span>
+    </Link>
+  )
+}
