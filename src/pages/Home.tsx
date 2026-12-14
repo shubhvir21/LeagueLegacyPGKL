@@ -137,8 +137,6 @@ export default function Home() {
         </ol>
       )}
 
-      <RecordFact />
-
       <div className="home-layout">
         <div className="home-main">
           {main}
@@ -239,48 +237,6 @@ function OffseasonCard({ year }: { year: number }) {
         <li><Link to="/draft" className="home-tap">Draft boards and grades →</Link></li>
       </ul>
     </Card>
-  )
-}
-
-/** One league record per day, rotating. */
-function RecordFact() {
-  const lg = useLeague()
-  const facts = useMemo(() => {
-    const nm = (id: string) => lg.memberById[id]?.name ?? id
-    const played = lg.games.filter((g) => g.aPts > 0 && g.bPts > 0)
-    const sides = played.flatMap((g) => [
-      { id: g.a, opp: g.b, pts: g.aPts, oppPts: g.bPts, g },
-      { id: g.b, opp: g.a, pts: g.bPts, oppPts: g.aPts, g },
-    ])
-    if (!sides.length) return []
-    const out: { text: string; to: string }[] = []
-    const hi = [...sides].sort((a, b) => b.pts - a.pts)[0]
-    out.push({ text: `Highest score ever: ${nm(hi.id)} put up ${fmt(hi.pts, 1)} in week ${hi.g.week}, ${hi.g.season}.`, to: '/records' })
-    const lo = [...sides].sort((a, b) => a.pts - b.pts)[0]
-    out.push({ text: `Lowest score ever: ${nm(lo.id)} managed ${fmt(lo.pts, 1)} in week ${lo.g.week}, ${lo.g.season}.`, to: '/records' })
-    const blow = [...sides].sort((a, b) => (b.pts - b.oppPts) - (a.pts - a.oppPts))[0]
-    out.push({ text: `Biggest blowout: ${nm(blow.id)} beat ${nm(blow.opp)} by ${fmt(blow.pts - blow.oppPts, 1)} in ${blow.g.season}.`, to: '/records' })
-    const wins = sides.filter((x) => x.pts > x.oppPts)
-    const close = [...wins].sort((a, b) => (a.pts - a.oppPts) - (b.pts - b.oppPts))[0]
-    if (close) out.push({ text: `Closest game ever: ${nm(close.id)} edged ${nm(close.opp)} by ${fmt(close.pts - close.oppPts, 2)} in ${close.g.season}.`, to: '/records' })
-    const titles: Record<string, number> = {}
-    for (const s of lg.seasons) if (s.champion) titles[s.champion] = (titles[s.champion] ?? 0) + 1
-    const most = Object.entries(titles).sort((a, b) => b[1] - a[1])[0]
-    if (most && most[1] > 1) out.push({ text: `Most titles: ${nm(most[0])} with ${most[1]} championships.`, to: '/history' })
-    // This week in history: biggest score in the same week of a past season.
-    const wk = lg.nflWeek
-    const past = sides.filter((x) => x.g.week === wk && x.g.season !== lg.seasons[0].year).sort((a, b) => b.pts - a.pts)[0]
-    if (past) out.unshift({ text: `This week in ${past.g.season}: ${nm(past.id)} scored ${fmt(past.pts, 1)} against ${nm(past.opp)}.`, to: `/season/${past.g.season}` })
-    return out
-  }, [lg])
-  if (!facts.length) return null
-  const day = Math.floor(Date.now() / 86400000)
-  const f = facts[day % facts.length]
-  return (
-    <Link to={f.to} className="home-fact">
-      <span className="home-fact-icon"><Icon name="book" size={14} /></span>
-      <span>{f.text}</span>
-    </Link>
   )
 }
 
