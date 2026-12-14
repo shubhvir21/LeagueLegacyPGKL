@@ -57,6 +57,7 @@ export interface TradeSide {
   picksIn: string[]
   picksOut: string[]
   value: number // started points from acquired players minus started points of departed players
+  weekly: { week: number; v: number }[] // per-week lineup points behind `value`
 }
 export interface Trade { season: number; week: number; created: number; sides: TradeSide[] }
 
@@ -256,7 +257,7 @@ export function buildPlayers(lg: League): PlayerModel {
         }
         for (const [pid, rid] of Object.entries(t.drops ?? {})) drops.push({ season: year, week, memberId: owner[rid], playerId: pid, after: costs[pid] ?? 0, created: t.created, standalone: !t.adds })
       } else if (t.type === 'trade') {
-        const sides: TradeSide[] = t.roster_ids.map((rid) => ({ memberId: owner[rid], gets: [], gives: [], picksIn: [], picksOut: [], value: 0 }))
+        const sides: TradeSide[] = t.roster_ids.map((rid) => ({ memberId: owner[rid], gets: [], gives: [], picksIn: [], picksOut: [], value: 0, weekly: [] }))
         const side = (rid: number) => sides[t.roster_ids.indexOf(rid)]
         for (const [pid, rid] of Object.entries(t.adds ?? {})) side(rid)?.gets.push(pid)
         for (const [pid, rid] of Object.entries(t.drops ?? {})) side(rid)?.gives.push(pid)
@@ -272,7 +273,9 @@ export function buildPlayers(lg: League): PlayerModel {
             const pp = roster[w]?.[sd.memberId]
             if (w < week || !pp || !counts(w, sd.memberId)) continue
             const counterfactual = withPlayers(without(pp, sd.gets), sd.gives, w)
-            total += opt(pp) - opt(counterfactual)
+            const v = opt(pp) - opt(counterfactual)
+            total += v
+            sd.weekly.push({ week: w, v: round2(v) })
           }
           sd.value = round2(total)
         }

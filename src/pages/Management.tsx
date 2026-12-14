@@ -23,17 +23,8 @@ const T = {
 
 type Row = ManagerSeason & { seasons?: number }
 
-/** Lineup and roster-building scores. `view` is 'All-Time' or a season year; `extra` adds stat tiles. */
-export function ManagementSection({ view, extra }: { view: string; extra?: ReactNode }) {
-  const lg = useLeague()
-  const all = useMemo(() => managementCached(lg), [lg])
-  const rows: Row[] = view === 'All-Time' ? managementCareer(all) : all.filter((r) => r.season === Number(view))
-  const perSeason = view === 'All-Time'
-  const best = <K extends keyof Row>(k: K, asc = false) => [...rows].sort((a, b) => (asc ? 1 : -1) * (Number(a[k]) - Number(b[k])))[0]
-  const name = (r?: Row) => (r ? lg.memberById[r.memberId]?.name : '—')
-  const inProgress = view !== 'All-Time' && rows[0]?.inProgress
-
-  const cols: Col<Row>[] = [
+export function managerCols(lg: ReturnType<typeof useLeague>, perSeason: boolean): Col<Row>[] {
+  return [
     { key: 'm', label: 'Member', render: (r) => <MemberLink id={r.memberId} />, sort: (r) => (lg.memberById[r.memberId]?.name ?? '').toLowerCase() },
     { key: 'mgr', label: 'Manager', render: (r) => <ScorePill v={r.managerScore} />, sort: (r) => r.managerScore, tip: T.manager },
     { key: 'coach', label: 'Coach', render: (r) => <ScorePill v={r.coachScore} />, sort: (r) => r.coachScore, tip: T.coach },
@@ -51,6 +42,27 @@ export function ManagementSection({ view, extra }: { view: string; extra?: React
     { key: 't3', label: 'Top-3 Share', render: (r) => `${Math.round(r.top3Share)}%`, sort: (r) => r.top3Share, align: 'right', tip: T.top3 },
   ]
 
+}
+
+/** The full sortable manager table. */
+export function ManagerTable({ view }: { view: string }) {
+  const lg = useLeague()
+  const all = useMemo(() => managementCached(lg), [lg])
+  const rows: Row[] = view === 'All-Time' ? managementCareer(all) : all.filter((r) => r.season === Number(view))
+  return <Table key={view} rows={rows} cols={managerCols(lg, view === 'All-Time')} initialSort="mgr" rowKey={(r) => r.memberId} />
+}
+
+/** Lineup and roster-building scores. `view` is 'All-Time' or a season year; `extra` adds stat tiles. */
+export function ManagementSection({ view, extra }: { view: string; extra?: ReactNode }) {
+  const lg = useLeague()
+  const all = useMemo(() => managementCached(lg), [lg])
+  const rows: Row[] = view === 'All-Time' ? managementCareer(all) : all.filter((r) => r.season === Number(view))
+  const perSeason = view === 'All-Time'
+  const best = <K extends keyof Row>(k: K, asc = false) => [...rows].sort((a, b) => (asc ? 1 : -1) * (Number(a[k]) - Number(b[k])))[0]
+  const name = (r?: Row) => (r ? lg.memberById[r.memberId]?.name : '—')
+  const inProgress = view !== 'All-Time' && rows[0]?.inProgress
+
+  const cols = managerCols(lg, perSeason)
   const coachBest = best('coachScore'), benchWorst = best('benchPts'), llWorst = best('lineupLosses')
   const hawk = best('waiverValue'), thrifty = [...rows].filter((r) => r.faabPct > 5).sort((a, b) => b.valuePerFaab - a.valuePerFaab)[0], trader = best('tradeValue')
   const scatter = rows.map((r) => ({ x: +r.efficiency.toFixed(1), y: +r.waiverValue.toFixed(1), z: r.managerScore, name: name(r) }))
@@ -93,7 +105,7 @@ export function ManagementSection({ view, extra }: { view: string; extra?: React
   )
 }
 
-function ScorePill({ v }: { v: number }) {
+export function ScorePill({ v }: { v: number }) {
   const cls = v >= 60 ? 'good' : v <= 40 ? 'bad' : ''
   return <span className={`score-pill ${cls}`}>{Math.round(v)}</span>
 }
