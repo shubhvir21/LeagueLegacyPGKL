@@ -29,7 +29,7 @@ function phi(x: number) {
   return x > 0 ? 1 - p : p
 }
 
-function compute(lg: League): GameOdds[] {
+function expecter(lg: League) {
   const model = lg.raw.model ?? DEFAULT_MODEL
   const games = lg.games.filter((g) => g.aPts > 0 && g.bPts > 0)
   const all = games.flatMap((g) => [g.aPts, g.bPts])
@@ -45,10 +45,16 @@ function compute(lg: League): GameOdds[] {
     const R = planFor(season, week)?.[id]?.[week]?.R
     return R ? PROJ_WEIGHT * R + (1 - PROJ_WEIGHT) * f : f
   }
+  return { games, exp }
+}
+
+function compute(lg: League): GameOdds[] {
+  const { games, exp } = expecter(lg)
   const rows = games.map((g) => ({ g, expA: exp(g.a, g.season, g.week), expB: exp(g.b, g.season, g.week) }))
   // Calibrate σ from how far real margins land from expected margins.
   const resid = rows.map((r) => (r.g.aPts - r.g.bPts) - (r.expA - r.expB))
   const sigma = Math.sqrt(resid.reduce((a, x) => a + x * x, 0) / (resid.length || 1)) || 35
+  sigmas.set(lg, sigma)
   return rows.map(({ g, expA, expB }) => {
     const pA = phi((expA - expB) / sigma)
     const winner = g.aPts > g.bPts ? g.a : g.bPts > g.aPts ? g.b : null
@@ -57,6 +63,17 @@ function compute(lg: League): GameOdds[] {
 }
 
 const cache = new WeakMap<League, GameOdds[]>()
+const sigmas = new WeakMap<League, number>()
+const expecters = new WeakMap<League, ReturnType<typeof expecter>>()
+
+/** Pre-game chance that `a` beats `b` in an upcoming game, on the same model as gameOdds. */
+export function preGameOdds(lg: League, season: number, week: number, a: string, b: string) {
+  gameOdds(lg)
+  let e = expecters.get(lg)
+  if (!e) expecters.set(lg, (e = expecter(lg)))
+  const expA = e.exp(a, season, week), expB = e.exp(b, season, week)
+  return { expA, expB, pA: phi((expA - expB) / (sigmas.get(lg) ?? 35)) }
+}
 export function gameOdds(lg: League) {
   let v = cache.get(lg)
   if (!v) cache.set(lg, (v = compute(lg)))

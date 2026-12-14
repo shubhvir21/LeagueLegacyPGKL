@@ -50,7 +50,7 @@ const PAGES = NAV.flatMap((g) => g.items)
 const TABS: NavItem[] = [
   { to: '/', label: 'Home', icon: 'home', end: true },
   { to: '/history', label: 'History', icon: 'history' },
-  { to: '/seasons', label: 'Seasons', icon: 'calendar', also: '/season/' },
+  { to: '/matchups', label: 'Matchups', icon: 'football', end: true },
   { to: '/playoffs', label: 'Playoffs', icon: 'trophy' },
 ]
 const TAB_PATHS = new Set(TABS.map((t) => t.to))
