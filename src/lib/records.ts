@@ -284,14 +284,14 @@ export function buildRecords(lg: League): RecordDef[] {
   add('League', 'elo-low', 'Lowest Elo Ever', 'Worst Elo rating ever reached.', false,
     top(eloRuns, (x) => lowOf[x.key].rating, true).map((x) => ({ memberId: x.key, value: lowOf[x.key].rating, display: String(lowOf[x.key].rating), context: when(lowOf[x.key]), link: `/member/${x.fid}` })))
   const eloIds = Object.keys(elo.history)
-  const seasonSwing = eloIds.flatMap((fid) => [...new Set(elo.history[fid].map((p) => p.season))].filter((y) => !inProgress.has(y)).map((y) => {
+  const seasonSwing = eloIds.flatMap((fid) => [...new Set(elo.history[fid].map((p) => p.season))].map((y) => {
     const h = elo.history[fid].filter((p) => p.season === y)
     return { id: kOf(y, fid), fid, y, d: h.at(-1)!.rating - h[0].rating }
   }))
-  add('Season', 'elo-rise', 'Biggest Elo Rise in a Season', 'Elo gained from the start of a completed season to the end.', true,
-    top(seasonSwing, (x) => x.d).filter((x) => x.d > 0).map((x) => ({ memberId: x.id, value: x.d, display: `+${x.d}`, context: String(x.y), link: `/season/${x.y}/team/${x.fid}` })))
-  add('Season', 'elo-fall', 'Biggest Elo Drop in a Season', 'Elo lost from the start of a completed season to the end.', false,
-    top(seasonSwing, (x) => x.d, true).filter((x) => x.d < 0).map((x) => ({ memberId: x.id, value: x.d, display: String(x.d), context: String(x.y), link: `/season/${x.y}/team/${x.fid}` })))
+  add('Season', 'elo-rise', 'Biggest Elo Rise in a Season', 'Elo gained from the start of a season to the end (or to date, for the season in progress).', true,
+    top(seasonSwing, (x) => x.d).filter((x) => x.d > 0).map((x) => ({ memberId: x.id, value: x.d, display: `+${x.d}`, context: `${x.y}${inProgress.has(x.y) ? ' (in progress)' : ''}`, link: `/season/${x.y}/team/${x.fid}` })))
+  add('Season', 'elo-fall', 'Biggest Elo Drop in a Season', 'Elo lost from the start of a season to the end (or to date, for the season in progress).', false,
+    top(seasonSwing, (x) => x.d, true).filter((x) => x.d < 0).map((x) => ({ memberId: x.id, value: x.d, display: String(x.d), context: `${x.y}${inProgress.has(x.y) ? ' (in progress)' : ''}`, link: `/season/${x.y}/team/${x.fid}` })))
   const weeksAtTop: Record<string, number> = {}
   const allKeys = [...new Set(Object.values(elo.history).flat().filter((p) => p.week > 0).map((p) => p.season * 100 + p.week))]
   for (const k of allKeys) {
