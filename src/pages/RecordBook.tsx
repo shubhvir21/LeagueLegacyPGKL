@@ -4,15 +4,17 @@ import { useLeague } from '../lib/data'
 import { buildRecords, CATEGORIES, recordHolders, type RecordDef } from '../lib/records'
 import { careers, fmt } from '../lib/stats'
 import { buildMilestones, type Race } from '../lib/milestones'
+import { ALMANAC_GROUPS, buildAlmanac, type AlmanacDef } from '../lib/almanac'
 import { Card, MemberLink, Table, Tabs, type Col } from '../components/ui'
 import { Icon } from '../components/Icon'
 
-const VIEWS = ['Overview', ...CATEGORIES, 'Milestones'] as const
+const VIEWS = ['Overview', ...CATEGORIES, 'Milestones', 'Almanac'] as const
 
 export default function RecordBook() {
   const lg = useLeague()
   const defs = useMemo(() => buildRecords(lg), [lg])
   const races = useMemo(() => buildMilestones(lg), [lg])
+  const almanac = useMemo(() => buildAlmanac(lg), [lg])
   const loc = useLocation()
   const asked = (loc.state as { view?: string } | null)?.view
   const [view, setView] = useState<(typeof VIEWS)[number]>('Overview')
@@ -60,6 +62,11 @@ export default function RecordBook() {
               <span className="rb-chapter-name">Milestones</span>
               <span className="cat-count">{races.length} <span className="muted small">races</span></span>
             </button>
+            <button className="cat-card rb-chapter ms-chapter" onClick={() => setView('Almanac')}>
+              <span className="rb-no">Appendix</span>
+              <span className="rb-chapter-name">Almanac</span>
+              <span className="cat-count">{almanac.length} <span className="muted small">season records</span></span>
+            </button>
           </div>
           <Card title="Top Record Holders" sub="Who owns the most #1 spots in the book.">
             <Table rows={holderRows} cols={cols} initialSort="pos" rowKey={(r) => r.id} />
@@ -78,6 +85,10 @@ export default function RecordBook() {
               ))}
             </div>
           </Card>
+        </>
+      ) : view === 'Almanac' ? (
+        <>
+          {ALMANAC_GROUPS.map((g) => <AlmanacSection key={g} title={g} defs={almanac.filter((d) => d.group === g)} />)}
         </>
       ) : view === 'Milestones' ? (
         <>
@@ -230,6 +241,67 @@ function RaceCard({ r }: { r: Race }) {
           </li>
         ))}
       </ol>
+    </article>
+  )
+}
+
+function AlmanacSection({ title, defs }: { title: string; defs: AlmanacDef[] }) {
+  if (!defs.length) return null
+  return (
+    <section className="record-section">
+      <div className="rb-section-head">
+        <span className="rb-rule" />
+        <h2>{title}</h2>
+        <span className="rb-rule" />
+      </div>
+      <p className="rb-section-sub">{defs.length} entries · every season ranked</p>
+      <div className="record-grid">
+        {defs.map((d) => <AlmanacCard key={d.id} d={d} />)}
+      </div>
+    </section>
+  )
+}
+
+function AlmanacCard({ d }: { d: AlmanacDef }) {
+  const [open, setOpen] = useState(false)
+  const [top, ...rest] = d.rows
+  const rows = rest.slice(0, open ? 24 : 4)
+  const rankOf = (i: number) => {
+    const first = d.rows.findIndex((r) => r.value === d.rows[i].value)
+    const tied = d.rows.filter((r) => r.value === d.rows[i].value).length > 1
+    return `${tied ? 'T-' : ''}${first + 1}`
+  }
+  return (
+    <article className="rb-entry year">
+      <header className="rb-entry-head">
+        <span className="rb-no">{d.group}</span>
+        <h3>{d.title}</h3>
+        <p>{d.desc}</p>
+      </header>
+      {top && (
+        <div className="rb-holder">
+          <div className="rb-holder-label">Record year{rankOf(0).startsWith('T') && ' · tied'}</div>
+          <div className="rb-holder-row">
+            <div className="rb-holder-who"><Link to={top.link}>{top.season}</Link></div>
+            <div className="rb-holder-value">{top.display}</div>
+          </div>
+          {top.context && <div className="rb-holder-detail">{top.context}</div>}
+        </div>
+      )}
+      {rows.length > 0 && (
+        <ol className="rb-ledger">
+          {rows.map((r, i) => (
+            <li key={i}>
+              <span className="rb-rank">{rankOf(i + 1)}</span>
+              <span className="rb-who"><Link to={r.link}>{r.season}</Link></span>
+              <span className="rb-dots" />
+              <b className="rb-val">{r.display}</b>
+              {r.context && <span className="rb-ctx">{r.context}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {d.rows.length > 5 && <button className="link-btn rb-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Full top ${Math.min(25, d.rows.length)}`}</button>}
     </article>
   )
 }
