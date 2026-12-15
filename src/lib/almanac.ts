@@ -62,7 +62,7 @@ export function buildAlmanac(lg: League): AlmanacDef[] {
 
   // ---------- Competition ----------
   yearly('Competition', 'close', 'Most Nail-Biters', 'Regular-season games decided by under 5 points.', (y) => margins(y).filter((m) => m < 5).length, n, gamesCtx)
-  yearly('Competition', 'blowouts', 'Most Blowouts', 'Regular-season games decided by 40 or more points.', (y) => margins(y).filter((m) => m >= 40).length, n, gamesCtx)
+  yearly('Competition', 'blowouts', 'Most Blowouts', 'Regular-season games decided by 50 or more points.', (y) => margins(y).filter((m) => m >= 50).length, n, gamesCtx)
   yearly('Competition', 'margin-low', 'Closest Season', 'Smallest average margin of victory.', (y) => avg(margins(y)), pts, gamesCtx, true)
   yearly('Competition', 'margin-high', 'Least Competitive Season', 'Largest average margin of victory.', (y) => avg(margins(y)), pts, gamesCtx)
   const winGap = (y: number) => { const ts = seasons.find((s) => s.year === y)?.teamSeasons ?? []; const w = ts.map((t) => t.wins + t.ties / 2); return Math.max(...w) - Math.min(...w) }
