@@ -5,20 +5,24 @@ import { buildRecords } from '../lib/records'
 import { fmt, record, type League } from '../lib/stats'
 import { Card } from './ui'
 
-type Kind = 'champ' | 'second' | 'third' | 'points' | 'allplay' | 'toilet'
+type Kind = 'champ' | 'second' | 'third' | 'regular' | 'points' | 'allplay' | 'toilet'
 interface Award { kind: Kind; year: number; detail: string; value?: string }
 
 const LABEL: Record<Kind, string> = {
-  champ: 'PGKL Champion', second: 'Runner-up', third: 'Third place',
+  champ: 'PGKL Champion', second: 'Runner-up', third: 'Third place', regular: 'Regular-season champ',
   points: 'Points leader', allplay: 'All-play leader', toilet: 'Toilet Bowl',
 }
-const ORDER: Kind[] = ['champ', 'second', 'third', 'points', 'allplay', 'toilet']
+const ORDER: Kind[] = ['champ', 'second', 'third', 'regular', 'points', 'allplay', 'toilet']
 
-/** Every trophy a member has won, completed seasons only. Points and all-play are regular season. */
+/**
+ * Every trophy a member has won. Regular-season trophies (first place, points, all-play) are awarded
+ * as soon as the regular season ends; playoff trophies wait for the season to finish.
+ */
 export function awardsFor(lg: League, id: string): Award[] {
   const out: Award[] = []
   for (const s of lg.seasons) {
-    if (!s.complete) continue
+    const regDone = s.complete || s.weeksPlayed >= s.playoffStart - 1
+    if (!regDone) continue
     const t = s.teamSeasons.find((x) => x.memberId === id)
     if (!t) continue
     const topPf = Math.max(...s.teamSeasons.map((x) => x.pf))
@@ -26,6 +30,7 @@ export function awardsFor(lg: League, id: string): Award[] {
     if (s.champion === id) out.push({ kind: 'champ', year: s.year, detail: s.runnerUp ? `beat ${lg.memberById[s.runnerUp]?.name ?? '?'} in the final` : '' })
     if (s.runnerUp === id) out.push({ kind: 'second', year: s.year, detail: 'lost in the final' })
     if (s.third === id) out.push({ kind: 'third', year: s.year, detail: 'won the 3rd-place game' })
+    if (t.regRank === 1) out.push({ kind: 'regular', year: s.year, detail: `${record(t.wins, t.losses, t.ties)}, first in the standings` })
     if (t.pf === topPf) out.push({ kind: 'points', year: s.year, detail: `${fmt(t.pf)} points`, value: (t.pf / (t.games || 1)).toFixed(1) })
     if (t.apW === topAp) out.push({ kind: 'allplay', year: s.year, detail: `${record(t.apW, t.apL, t.apT)} all-play`, value: record(t.apW, t.apL, t.apT) })
     if (s.toiletBowlLoser === id) out.push({ kind: 'toilet', year: s.year, detail: 'lost the toilet bowl' })
@@ -81,7 +86,7 @@ export function TrophyRoom({ id }: { id: string }) {
 }
 
 function TrophyItem({ a, nth = 1 }: { a: Award; nth?: number }) {
-  const Art = { champ: ChampionCup, second: Medal, third: Medal, points: Scoreboard, allplay: Crest, toilet: Toilet }[a.kind]
+  const Art = { champ: ChampionCup, second: Medal, third: Medal, regular: NumberOne, points: Scoreboard, allplay: Crest, toilet: Toilet }[a.kind]
   return (
     <Link to={`/season/${a.year}`} className={`trophy-item ${a.kind}`} title={`${a.year} ${LABEL[a.kind]}${a.detail ? ` · ${a.detail}` : ''}`}>
       <Art kind={a.kind} year={a.year} nth={nth} value={a.value} />
@@ -250,6 +255,30 @@ function Toilet({ year }: { kind: Kind; year: number; nth?: number }) {
       <path d="M26 108 H72 L75 128 H23 Z" fill="#2c1c11" />
       <rect x="35" y="112" width="28" height="11" rx="1.5" fill={`url(#${g})`} />
       <text x="49" y="120.5" textAnchor="middle" fontSize="7.5" fontWeight="800" fill={METAL.gold[3]}>{year}</text>
+    </svg>
+  )
+}
+
+/** Regular-season first place: a gold numeral 1 on a small plinth. */
+function NumberOne({ year }: { kind: Kind; year: number; nth?: number }) {
+  const u = useId().replace(/:/g, '')
+  const g = `n${u}`, gv = `nv${u}`, shine = `ns${u}`
+  return (
+    <svg viewBox="0 0 90 140" className="trophy-art one-art" role="img" aria-label={`${year} regular-season first place trophy`}>
+      <defs>
+        <Grad id={g} c={METAL.gold} />
+        <Grad id={gv} c={METAL.gold} dir="v" />
+        <linearGradient id={shine} x1="0" x2="1"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".45" stopColor="#fff" stopOpacity=".55" /><stop offset=".6" stopColor="#fff" stopOpacity="0" /></linearGradient>
+      </defs>
+      {/* the 1: flag, stem, foot */}
+      <path d="M30 26 L50 8 H60 V92 H72 V104 H24 V92 H38 V32 L30 38 Z" fill={`url(#${g})`} stroke={METAL.gold[3]} strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M52 14 V90" stroke="#fff" strokeOpacity=".5" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M30 26 L50 8 H60 V92 H72 V104 H24 V92 H38 V32 L30 38 Z" fill={`url(#${shine})`} />
+      {/* plinth */}
+      <rect x="18" y="104" width="54" height="6" rx="1.5" fill={`url(#${gv})`} />
+      <path d="M16 110 H74 L77 132 H13 Z" fill="#2c1c11" />
+      <rect x="28" y="115" width="34" height="11" rx="1.5" fill={`url(#${g})`} />
+      <text x="45" y="123.5" textAnchor="middle" fontSize="7.5" fontWeight="800" fill={METAL.gold[3]}>{year}</text>
     </svg>
   )
 }

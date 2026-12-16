@@ -1056,6 +1056,7 @@ button.elo-chip { font: inherit; }
 .trophy-art.champ-art { height: 190px; filter: drop-shadow(0 0 18px rgba(242,195,91,.35)) drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
 .trophy-art.medal-art { height: 88px; }
 .trophy-art.board-art, .trophy-art.crest-art { height: 104px; }
+.trophy-art.one-art { height: 100px; filter: drop-shadow(0 0 10px rgba(242,195,91,.3)) drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
 .trophy-art .engrave { fill: #6e4a0c; }
 .trophy-cap { display: flex; flex-direction: column; align-items: center; line-height: 1.2; padding-bottom: 8px; font-size: 13px; }
 .trophy-item.champ .trophy-cap b { color: var(--gold); font-size: 15px; }
