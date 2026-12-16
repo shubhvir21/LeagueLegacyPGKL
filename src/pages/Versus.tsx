@@ -8,6 +8,8 @@ import { careers, fmt, headToHead, pct, record, type Game } from '../lib/stats'
 import { Avatar, Card, MemberLink, Stat } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { signed } from './History'
+import { franchiseElo } from '../lib/elo'
+import type { CSSProperties } from 'react'
 
 export default function Versus() {
   const lg = useLeague()
@@ -118,11 +120,7 @@ export function VersusDetail() {
           <select value={b} onChange={(e) => pick('b', e.target.value)}>{ids.filter((i) => i !== a).map((i) => <option key={i} value={i}>{name(i)}</option>)}</select>
         </div>
       </div>
-      <div className="vs-head">
-        <Link to={`/member/${a}`} className="vs-side"><Avatar id={a} size={64} /><b>{name(a)}</b></Link>
-        <div className="vs-score">{record(h.w, h.l, h.t)}<div className="muted small">{h.games.length} meetings</div></div>
-        <Link to={`/member/${b}`} className="vs-side"><Avatar id={b} size={64} /><b>{name(b)}</b></Link>
-      </div>
+      <TaleOfTheTape key={`${a}-${b}`} a={a} b={b} />
       {riv && (
         <Card title={`Rivalry intensity · ${fmt(riv.score, 0)} / 100`} sub={`#${rank} of ${all.length} pairings`} right={<span>{riv.tags.map((x) => <span key={x} className="pill">{x}</span>)}</span>}>
           <RivalryMeter r={riv} />
@@ -185,5 +183,62 @@ export function VersusDetail() {
         </Card>
       )}
     </div>
+  )
+}
+
+/** Fight-card intro: both managers slide in, then stat bars fill toward each other. */
+function TaleOfTheTape({ a, b }: { a: string; b: string }) {
+  const lg = useLeague()
+  const h = headToHead(lg, a, b)
+  const cr = Object.fromEntries(careers(lg).map((r) => [r.member.id, r]))
+  const elo = franchiseElo(lg).current
+  const n = h.games.length
+  const big = (side: 'a' | 'b') => Math.max(0, ...h.games.map((g) => (side === 'a' ? g.aPts - g.bPts : g.bPts - g.aPts)))
+  const wp = (id: string) => { const r = cr[id]; return r ? r.wins / (r.wins + r.losses + r.ties || 1) : 0 }
+  const ppg = (id: string) => { const r = cr[id]; return r ? r.pf / (r.games || 1) : 0 }
+  const rows: { label: string; av: number; bv: number; show: (v: number) => string }[] = [
+    ...(n ? [
+      { label: 'Head-to-head wins', av: h.w, bv: h.l, show: (v: number) => String(v) },
+      { label: 'Avg points in series', av: h.pf / n, bv: h.pa / n, show: (v: number) => fmt(v) },
+      { label: 'Biggest win in series', av: big('a'), bv: big('b'), show: (v: number) => (v ? `+${fmt(v)}` : '—') },
+    ] : []),
+    { label: 'Championships', av: cr[a]?.titles ?? 0, bv: cr[b]?.titles ?? 0, show: (v: number) => String(v) },
+    { label: 'Career win %', av: wp(a), bv: wp(b), show: (v: number) => `${fmt(v * 100, 1)}%` },
+    { label: 'Career points per game', av: ppg(a), bv: ppg(b), show: (v: number) => fmt(v) },
+    { label: 'Current Elo', av: elo[a] ?? 0, bv: elo[b] ?? 0, show: (v: number) => (v ? v.toLocaleString() : '—') },
+  ]
+  const name = (id: string) => lg.memberById[id]?.name ?? '?'
+  const rec = (id: string) => { const r = cr[id]; return r ? record(r.wins, r.losses, r.ties) : '' }
+  return (
+    <section className="tape">
+      <div className="tape-fighters">
+        <Link to={`/member/${a}`} className="tape-side a"><Avatar id={a} size={76} /><b>{name(a)}</b><small>{rec(a)} career</small></Link>
+        <div className="tape-center">
+          <span className="tape-vs">VS</span>
+          <div className="tape-num">{n ? record(h.w, h.l, h.t) : '0-0'}</div>
+          <small>{n} {n === 1 ? 'meeting' : 'meetings'}</small>
+        </div>
+        <Link to={`/member/${b}`} className="tape-side b"><Avatar id={b} size={76} /><b>{name(b)}</b><small>{rec(b)} career</small></Link>
+      </div>
+      <div className="tape-rows">
+        {rows.map((r, i) => {
+          const tot = r.av + r.bv
+          const aw = tot ? (r.av / tot) * 100 : 50, bw = tot ? (r.bv / tot) * 100 : 50
+          return (
+            <div key={r.label} className="tape-row" style={{ '--i': i } as CSSProperties}>
+              <b className={`tape-val ${r.av > r.bv ? 'lead' : ''}`}>{r.show(r.av)}</b>
+              <div className="tape-track">
+                <span className="tape-label">{r.label}</span>
+                <div className="tape-bars">
+                  <i className={`a ${r.av > r.bv ? 'lead' : ''}`} style={{ width: `calc(${aw}% - 2px)` }} />
+                  <i className={`b ${r.bv > r.av ? 'lead' : ''}`} style={{ width: `calc(${bw}% - 2px)` }} />
+                </div>
+              </div>
+              <b className={`tape-val right ${r.bv > r.av ? 'lead' : ''}`}>{r.show(r.bv)}</b>
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }

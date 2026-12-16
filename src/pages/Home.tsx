@@ -9,6 +9,7 @@ import { playersOf } from '../lib/players'
 import { PlayerLink } from '../components/PlayerLink'
 import { Icon } from '../components/Icon'
 import { Newsletter } from '../components/Newsletter'
+import { CountUp } from '../components/Motion'
 
 function useIsMobile() {
   const q = '(max-width: 640px)'
@@ -271,7 +272,7 @@ export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean 
             <span className="rec">{t ? record(t.wins, t.losses, t.ties) : ''}</span>
           </span>
         </span>
-        {pct != null && <b className="preview-pct">{Math.round(pct * 100)}<small>%</small></b>}
+        {pct != null && <b className="preview-pct"><CountUp to={Math.round(pct * 100)} /><small>%</small></b>}
       </Link>
     )
   }

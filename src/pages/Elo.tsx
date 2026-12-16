@@ -6,6 +6,7 @@ import { useLeague } from '../lib/data'
 import { Avatar, Card, Tip, TIPS } from '../components/ui'
 import { ELO, FINISH, REG_BONUS, franchiseElo, tierOf, TIERS, type EloPoint } from '../lib/elo'
 import { tenures } from '../lib/tenure'
+import { EloRace } from '../components/EloRace'
 // Okabe-Ito colorblind-safe set plus IBM violet, white and gray.
 const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#E6E6E6', '#56B4E9', '#F0E442', '#D55E00', '#785EF0', '#8C8C8C']
 
@@ -25,6 +26,7 @@ export default function Elo() {
   const [focus, setFocus] = useState<Set<string>>(new Set())
   const [archived, setArchived] = useState(false)
   const [rules, setRules] = useState(false)
+  const [race, setRace] = useState(false)
   // One line per manager tenure: a takeover ends the old manager's line and starts a new one.
   const all: Series[] = Object.keys(e.history).flatMap((fid) => {
     const runs = tenures(lg, fid)
@@ -67,7 +69,11 @@ export default function Elo() {
 
   return (
     <div className="page">
-      <h1>Elo Ratings</h1>
+      <div className="page-head">
+        <h1>Elo Ratings</h1>
+        <button type="button" className="race-launch" onClick={() => setRace(true)}><span className="race-launch-icon">▶</span> Watch the Elo race</button>
+      </div>
+      {race && <EloRace lines={all.filter((x) => x.current).map((x) => ({ key: x.key, fid: x.fid, name: x.name, color: color(x.fid), pts: x.pts }))} onClose={() => setRace(false)} />}
       <Card
         title="Rating History"
         sub={mobile ? 'Tap teams to highlight them. Dashed lines mark the tiers.' : 'Click teams to highlight them; drag the handles under the chart to zoom. Dashed lines mark the tiers.'}

@@ -1,6 +1,5 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLeague } from '../lib/data'
 import { careers, fmt, pct, record, type CareerRow, type League, type Season, type TeamSeason } from '../lib/stats'
 import { Avatar, Card, MemberLink, Table, Tabs, Tip, Trophies, TIPS, type Col } from '../components/ui'
@@ -24,6 +23,7 @@ type Metric = keyof typeof METRICS
 export default function History() {
   const lg = useLeague()
   const [archived, setArchived] = useState(false)
+  const [trendArchived, setTrendArchived] = useState(false)
   // Records follow the manager: past managers get their own archived rows, hidden by default.
   const all = careers(lg, { byManager: true })
   const rows = all.filter((r) => archived || !r.archived)
@@ -104,12 +104,19 @@ export default function History() {
         title="Trends"
         sub="How each member has trended season over season."
         right={
-          <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
-            {Object.keys(METRICS).map((m) => <option key={m}>{m}</option>)}
-          </select>
+          <span className="trend-controls">
+            {all.some((r) => r.archived) && (
+              <label className="muted small" style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}>
+                <input type="checkbox" checked={trendArchived} onChange={(ev) => setTrendArchived(ev.target.checked)} />Archived managers
+              </label>
+            )}
+            <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
+              {Object.keys(METRICS).map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </span>
         }
       >
-        <TrendChart lg={lg} metric={metric} />
+        <TrendChart lg={lg} metric={metric} showPast={trendArchived} />
       </Card>
 
       <Card title="Season by Season" sub="Champions and leaders for every season.">
@@ -165,43 +172,70 @@ function SeasonTable({ lg, mode }: { lg: League; mode: 'Champions' | 'Chumpions'
   )
 }
 
-function TrendChart({ lg, metric }: { lg: League; metric: Metric }) {
+/** Trend board: one row per manager, one column per season, each cell colored by where it ranked that season. */
+function TrendChart({ lg, metric, showPast }: { lg: League; metric: Metric; showPast: boolean }) {
   const { get, reversed } = METRICS[metric]
+  const lowGood = reversed || metric === 'Strength of Schedule' // rank 1 and an easy schedule are the good ends
   const years = [...lg.seasons].reverse()
-  // One line per manager: a past manager's seasons get their own faded line in the franchise's color.
-  const ids = [...new Set(years.flatMap((s) => s.teamSeasons.map((t) => t.memberId)))]
   const keyOf = (t: TeamSeason) => (isCurrentTenure(lg, t.season, t.memberId) ? t.memberId : `${t.memberId}|${tenureOf(lg, t.season, t.memberId)?.managerId}`)
-  const lines = new Map<string, { fid: string; name: string; past: boolean }>()
-  for (const s of years) for (const t of s.teamSeasons) {
-    const k = keyOf(t)
-    if (!lines.has(k)) lines.set(k, { fid: t.memberId, name: managerName(lg, t) ?? t.teamName, past: k !== t.memberId })
+  const rows = new Map<string, { fid: string; name: string; past: boolean; cells: Record<number, { v: number; rank: number; n: number }> }>()
+  for (const s of years) {
+    const vals = s.teamSeasons.map((t) => ({ t, v: get(t) })).filter((x): x is { t: TeamSeason; v: number } => x.v != null)
+    for (const { t, v } of vals) {
+      const k = keyOf(t)
+      if (!rows.has(k)) rows.set(k, { fid: t.memberId, name: managerName(lg, t) ?? t.teamName, past: k !== t.memberId, cells: {} })
+      const rank = 1 + vals.filter((o) => (lowGood ? o.v < v : o.v > v)).length
+      rows.get(k)!.cells[s.year] = { v, rank, n: vals.length }
+    }
   }
-  const data = years.map((s) => {
-    const row: Record<string, number | string | null> = { season: String(s.year) }
-    for (const t of s.teamSeasons) row[keyOf(t)] = get(t)
-    return row
-  })
   if (years.length < 2) return <p className="muted">Trends appear once there are two or more seasons.</p>
+  const shown = years.filter((s) => [...rows.values()].some((r) => r.cells[s.year]))
+  const last = shown.at(-1)!.year
+  // Current managers first, best in the latest season on top; past managers after.
+  const sorted = [...rows.values()].filter((r) => showPast || !r.past).sort((a, b) => Number(a.past) - Number(b.past) || (a.cells[last]?.rank ?? 99) - (b.cells[last]?.rank ?? 99))
+  const show = (v: number) => (metric === 'Final Rank' ? ordinal(v) : metric === 'Points Share' ? `${fmt(v, 1)}%` : metric === 'Luck' ? signed(v) : fmt(v, metric === 'Season Score' || metric === 'Coach Score' ? 1 : 1))
+  // 0 = best in the season, 1 = worst; mapped onto a red → neutral → green scale.
+  const heat = (c: { rank: number; n: number }) => {
+    const x = c.n > 1 ? (c.rank - 1) / (c.n - 1) : 0.5
+    const hue = 140 - x * 140 // 140 green → 0 red
+    const a = 0.1 + Math.abs(x - 0.5) * 0.5
+    return { background: `hsla(${hue}, 65%, 50%, ${a})`, borderColor: `hsla(${hue}, 65%, 55%, ${a + 0.15})` }
+  }
   return (
-    <ResponsiveContainer width="100%" height={340}>
-      <LineChart data={data} margin={{ top: 10, right: 20, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke="var(--grid)" />
-        <XAxis dataKey="season" stroke="var(--muted)" />
-        <YAxis stroke="var(--muted)" reversed={reversed} domain={['auto', 'auto']} allowDecimals={!reversed} />
-        <Tooltip
-          contentStyle={{ background: 'var(--panel)', border: '1px solid var(--border)' }}
-          // Best first: highest value on top, except rank where 1st is best.
-          itemSorter={(item) => (reversed ? 1 : -1) * Number(item.value ?? 0)}
-        />
-        <Legend />
-        {[...lines].map(([k, l]) => {
-          const c = PALETTE[ids.indexOf(l.fid) % PALETTE.length]
-          return <Line key={k} dataKey={k} name={l.past ? `${l.name} (past)` : l.name} stroke={c} strokeOpacity={l.past ? 0.45 : 1} strokeWidth={2} dot={{ r: 3, fillOpacity: l.past ? 0.45 : 1 }} connectNulls />
-        })}
-      </LineChart>
-    </ResponsiveContainer>
+    <div className="trend-board" style={{ '--cols': shown.length } as CSSProperties}>
+      <div className="trend-row trend-head">
+        <span className="trend-who" />
+        {shown.map((s) => <span key={s.year} className="trend-year">{s.year}{!s.complete && <small>so far</small>}</span>)}
+        <span className="trend-delta">Trend</span>
+      </div>
+      {sorted.map((r) => {
+        const have = shown.filter((s) => r.cells[s.year])
+        const a = have.at(-2) && r.cells[have.at(-2)!.year], b = have.at(-1) && r.cells[have.at(-1)!.year]
+        const move = a && b ? a.rank - b.rank : 0 // positive = climbed
+        return (
+          <div key={r.fid + r.name} className={`trend-row ${r.past ? 'past' : ''}`}>
+            <Link to={`/member/${r.fid}`} className="trend-who">
+              {r.past ? <span className="avatar avatar-fallback" style={{ width: 24, height: 24, fontSize: 9.6 }}>{r.name.slice(0, 2).toUpperCase()}</span> : <Avatar id={r.fid} />}
+              <span>{r.name}{r.past && <small> (past)</small>}</span>
+            </Link>
+            {shown.map((s) => {
+              const c = r.cells[s.year]
+              return c
+                ? <span key={s.year} className="trend-cell" style={heat(c)} title={`${s.year}: ${show(c.v)} · ${ordinal(c.rank)} of ${c.n}`}><b>{show(c.v)}</b>{metric !== 'Final Rank' && <small>{ordinal(c.rank)}</small>}</span>
+                : <span key={s.year} className="trend-cell empty">—</span>
+            })}
+            <span className={`trend-delta ${move > 0 ? 'up' : move < 0 ? 'down' : ''}`} title={a && b ? `${ordinal(a.rank)} → ${ordinal(b.rank)} in the league` : undefined}>
+              {a && b ? (move > 0 ? `▲ ${move}` : move < 0 ? `▼ ${-move}` : '—') : ''}
+            </span>
+          </div>
+        )
+      })}
+      <p className="muted small trend-key">Color shows where each team ranked among that season's teams: green best, red worst. Trend compares the last two seasons.{!showPast && ' Ranks count every team that season, archived managers included.'}</p>
+    </div>
   )
 }
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
 
 export function seasonRange(years: number[]) {
   const parts: string[] = []

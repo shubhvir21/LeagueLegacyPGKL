@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../lib/data'
+import { Flash } from './Motion'
 import {
   buildBenchLines, buildTeamLines, fetchLiveFeed, fetchMatchups, fetchRosters, fetchSleeperProjections, fetchWeek, indexBySleeperId, indexGamesByTeam, normalizeTeam, pairMatchups, sum, winProbability,
   type LiveFeed, type LiveGame, type StarterLine,
@@ -201,7 +202,7 @@ function ChipSide({ side, score, lead }: { side: Side; score: number; lead: bool
     <span className={`lm-chip-side${lead ? ' lead' : ''}`}>
       {side.memberId && <Avatar id={side.memberId} size={28} />}
       <span className="lm-chip-name">{name}</span>
-      <b>{fmt(score)}</b>
+      <b><Flash value={score}>{fmt(score)}</Flash></b>
     </span>
   )
 }
@@ -244,7 +245,7 @@ function TeamTop({ s, year, right }: { s: Side; year?: number; right?: boolean }
 function TeamNums({ s, right }: { s: Side; right?: boolean }) {
   return (
     <div className={`lm-nums${right ? ' right' : ''}`}>
-      <div className="lm-score">{fmt(sum(s.lines, 'actual'))}</div>
+      <div className="lm-score"><Flash value={sum(s.lines, 'actual')}>{fmt(sum(s.lines, 'actual'))}</Flash></div>
       <div className="lm-proj">{fmt(sum(s.lines, 'projected'))}</div>
     </div>
   )
@@ -301,7 +302,7 @@ function PlayerCell({ line, info, situations, right }: { line?: StarterLine; inf
         {situation && <SituationLine situation={situation} hasBall={hasBall} />}
       </div>
       <div className="lm-pts">
-        <b>{fmt(line.actual)}</b>
+        <b><Flash value={line.actual}>{fmt(line.actual)}</Flash></b>
         <small className="muted">
           {fmt(line.projected)}
         </small>

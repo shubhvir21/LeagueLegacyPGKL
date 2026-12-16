@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { Icon } from './Icon'
 import { SearchPalette } from './Search'
+import { useEffects } from './Effects'
 
 export type NavItem = { to: string; label: string; icon: string; end?: boolean; also?: string }
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -78,6 +79,7 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const loc = useLocation()
+  useEffects()
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [loc.pathname])
   useEffect(() => { document.body.classList.toggle('no-scroll', open) }, [open])
   const moreActive = !TABS.some((t) => isOn(t, loc.pathname))
