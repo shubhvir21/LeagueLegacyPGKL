@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/data'
 import { fmt, headToHead, record, type Game, type ScheduledGame } from '../lib/stats'
@@ -10,6 +10,7 @@ import { PlayerLink } from '../components/PlayerLink'
 import { Icon } from '../components/Icon'
 import { Newsletter } from '../components/Newsletter'
 import { CountUp } from '../components/Motion'
+import { teamColor } from '../lib/colors'
 
 function useIsMobile() {
   const q = '(max-width: 640px)'
@@ -263,7 +264,7 @@ export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean 
   const side = (id: string, pct?: number) => {
     const t = team(id)
     return (
-      <Link to={`/member/${id}`} className={`game-side win preview-side ${pct != null && pct > 0.5 ? 'fav' : ''}`}>
+      <Link to={`/member/${id}`} className={`game-side win preview-side ${pct != null && pct > 0.5 ? 'fav' : ''}`} style={{ '--tc': teamColor(id) } as CSSProperties}>
         <Avatar id={id} size={28} />
         <span className="preview-id">
           <TeamName id={id} season={g.season} />
@@ -281,8 +282,8 @@ export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean 
       <div className="game">{side(g.a, p?.pA)}{side(g.b, p ? 1 - p.pA : undefined)}</div>
       {p && (<>
         <div className="preview-bar" title={`Projected ${fmt(p.expA, 1)} – ${fmt(p.expB, 1)}`} aria-label={`Win odds ${Math.round(p.pA * 100)}% – ${Math.round((1 - p.pA) * 100)}%`}>
-          <span className={`a ${p.pA >= 0.5 ? 'fav' : ''}`} style={{ width: `${p.pA * 100}%` }} />
-          <span className={`b ${p.pA < 0.5 ? 'fav' : ''}`} />
+          <span className={`a ${p.pA >= 0.5 ? 'fav' : ''}`} style={{ width: `${p.pA * 100}%`, background: teamColor(g.a) }} />
+          <span className={`b ${p.pA < 0.5 ? 'fav' : ''}`} style={{ background: teamColor(g.b) }} />
         </div>
         <div className="preview-proj muted small"><span>Proj {fmt(p.expA, 1)}</span><span>Proj {fmt(p.expB, 1)}</span></div>
       </>)}

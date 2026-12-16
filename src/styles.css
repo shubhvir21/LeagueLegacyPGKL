@@ -1705,7 +1705,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .preview-bar { display: flex; height: 8px; border-radius: 99px; gap: 2px; background: none; }
 .preview-bar span { display: block; height: 100%; border-radius: 99px; background: rgba(255, 255, 255, .14); }
 .preview-bar span.b { flex: 1; }
-.preview-bar span.fav { background: var(--home-turf, var(--accent)); }
+.preview-bar span { opacity: .35; }
+.preview-bar span.fav { opacity: 1; }
 .preview-proj { display: flex; justify-content: space-between; margin-top: -2px; font-size: 11px; font-variant-numeric: tabular-nums; }
 
 /* Results: winner pops, loser recedes, tags for the week's story. */
@@ -1871,8 +1872,8 @@ body::before {
 .tape {
   position: relative; overflow: hidden; padding: 26px 24px 22px; border-radius: 18px; border: 1px solid var(--border-strong);
   background:
-    radial-gradient(420px 220px at 0% 50%, rgba(124, 140, 255, .16), transparent 70%),
-    radial-gradient(420px 220px at 100% 50%, rgba(242, 195, 91, .14), transparent 70%),
+    radial-gradient(420px 220px at 0% 50%, color-mix(in srgb, var(--ca, #7c8cff) 18%, transparent), transparent 70%),
+    radial-gradient(420px 220px at 100% 50%, color-mix(in srgb, var(--cb, #f2c35b) 16%, transparent), transparent 70%),
     rgba(17, 19, 24, .8);
 }
 .tape::before {
@@ -1883,8 +1884,8 @@ body::before {
 .tape-side { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text); text-align: center; min-width: 0; overflow-wrap: anywhere; }
 .tape-side b { font-family: var(--display); font-size: 19px; letter-spacing: -0.02em; }
 .tape-side small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.tape-side .avatar { box-shadow: 0 0 0 3px rgba(124, 140, 255, .5), 0 10px 30px -8px rgba(124, 140, 255, .6); }
-.tape-side.b .avatar { box-shadow: 0 0 0 3px rgba(242, 195, 91, .55), 0 10px 30px -8px rgba(242, 195, 91, .55); }
+.tape-side.a .avatar { box-shadow: 0 0 0 3px var(--ca), 0 10px 30px -8px color-mix(in srgb, var(--ca) 70%, transparent); }
+.tape-side.b .avatar { box-shadow: 0 0 0 3px var(--cb), 0 10px 30px -8px color-mix(in srgb, var(--cb) 70%, transparent); }
 .tape-side.a { animation: tape-in-l .6s cubic-bezier(.2, .9, .2, 1) both; }
 .tape-side.b { animation: tape-in-r .6s cubic-bezier(.2, .9, .2, 1) both; }
 .tape-center { display: flex; flex-direction: column; align-items: center; gap: 2px; animation: tape-pop .5s .35s cubic-bezier(.2, 1.4, .4, 1) both; }
@@ -1902,8 +1903,8 @@ body::before {
 .tape-bars i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: rgba(255, 255, 255, .18); animation: tape-fill .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(.55s + var(--i) * .08s); }
 .tape-bars i.a { left: 0; transform-origin: left; }
 .tape-bars i.b { right: 0; transform-origin: right; }
-.tape-bars i.a.lead { background: linear-gradient(90deg, rgba(124, 140, 255, .5), #7c8cff); box-shadow: 0 0 12px rgba(124, 140, 255, .45); }
-.tape-bars i.b.lead { background: linear-gradient(270deg, rgba(242, 195, 91, .5), #f2c35b); box-shadow: 0 0 12px rgba(242, 195, 91, .4); }
+.tape-bars i.a.lead { background: linear-gradient(90deg, color-mix(in srgb, var(--ca) 45%, transparent), var(--ca)); box-shadow: 0 0 12px color-mix(in srgb, var(--ca) 50%, transparent); }
+.tape-bars i.b.lead { background: linear-gradient(270deg, color-mix(in srgb, var(--cb) 45%, transparent), var(--cb)); box-shadow: 0 0 12px color-mix(in srgb, var(--cb) 50%, transparent); }
 .tape-row .tape-val { animation: rise-in .4s ease both; animation-delay: calc(.55s + var(--i) * .08s); }
 @keyframes tape-in-l { from { opacity: 0; transform: translateX(-60px); } }
 @keyframes tape-in-r { from { opacity: 0; transform: translateX(60px); } }
@@ -1974,3 +1975,48 @@ body::before {
 .race-modal { grid-template-columns: minmax(0, 1fr); }
 .race-box { min-width: 0; justify-self: center; }
 .race-chart { min-width: 0; overflow: hidden; }
+
+/* Elo race as bars */
+.race-bars { position: relative; margin: 4px 0; }
+.race-bar-row { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .3s; }
+.race-bar-row.waiting { opacity: 0; }
+.race-rank { width: 22px; flex: none; text-align: right; font-weight: 750; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.race-bar-track { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 76%; }
+.race-bar { height: 100%; min-width: 0; border-radius: 6px 10px 10px 6px; display: flex; align-items: center; padding: 0 10px; overflow: hidden; transition: width .2s linear; }
+.race-bar-name { font-size: 13px; font-weight: 700; color: #0b0c10; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-bar-tip { flex: none; display: flex; align-items: center; gap: 7px; }
+.race-bar-tip img, .race-bar-tip i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 700; background: var(--panel-3); }
+.race-bar-tip b { font-size: 13.5px; font-variant-numeric: tabular-nums; min-width: 42px; }
+@media (max-width: 640px) {
+  .race-rank { width: 16px; font-size: 11.5px; }
+  .race-bar { padding: 0 7px; }
+  .race-bar-name { font-size: 11px; }
+  .race-bar-tip img, .race-bar-tip i { width: 20px; height: 20px; }
+  .race-bar-tip b { font-size: 12px; min-width: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .race-bar-row, .race-bar { transition: none; } }
+.race-bar-out { font-size: 12.5px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
+@media (max-width: 640px) { .race-bar-out { font-size: 11px; } }
+.race-bar-tip { min-width: 0; }
+
+/* ---------- Team color undertones ---------- */
+/* Franchise page: the header glows faintly in the team's color. */
+.franchise-head {
+  position: relative; padding: 18px 20px; margin: -4px 0 0; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--tc) 28%, transparent);
+  background:
+    radial-gradient(520px 180px at 0% 50%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%),
+    linear-gradient(90deg, color-mix(in srgb, var(--tc) 8%, transparent), transparent 60%);
+}
+.franchise-head .avatar { box-shadow: 0 0 0 3px var(--tc), 0 10px 28px -8px color-mix(in srgb, var(--tc) 70%, transparent); }
+
+/* All-Time Teams: each row carries its franchise's color as a left edge and soft wash. */
+.at-row { position: relative; border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc, transparent) 10%, transparent), transparent 55%); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tc, transparent) 80%, transparent); }
+.at-rank-row { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 9%, transparent), transparent 60%); box-shadow: inset 3px 0 0 var(--tc); }
+.at-rank-row.active { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 22%, transparent), transparent 75%); }
+.card.tinted { border-color: color-mix(in srgb, var(--tc) 30%, transparent); background-image: radial-gradient(600px 220px at 0% 0%, color-mix(in srgb, var(--tc) 14%, transparent), transparent 70%); }
+
+/* Matchups: hovering a team lights it up in its color. */
+@media (hover: hover) {
+  .game-side { transition: background-color .15s, box-shadow .15s; }
+  .game-side:hover { background: color-mix(in srgb, var(--tc, #fff) 14%, transparent); box-shadow: inset 3px 0 0 var(--tc, transparent); }
+}

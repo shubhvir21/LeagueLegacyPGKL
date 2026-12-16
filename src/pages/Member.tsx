@@ -8,6 +8,8 @@ import { seasonRange, signed } from './History'
 import { valuationTable } from '../lib/valuation'
 import { money } from '../lib/valuation'
 import { FranchiseProfile } from '../components/FranchiseProfile'
+import { teamColor } from '../lib/colors'
+import type { CSSProperties } from 'react'
 import { TrophyRoom } from '../components/TrophyRoom'
 import { DynastySection } from './Dynasty'
 
@@ -92,7 +94,7 @@ export default function Member() {
 
   return (
     <div className="page">
-      <div className="title-row">
+      <div className="title-row franchise-head" style={{ '--tc': teamColor(id) } as CSSProperties}>
         <Avatar id={id} size={72} />
         <div>
           <h1>{row.member.name}</h1>

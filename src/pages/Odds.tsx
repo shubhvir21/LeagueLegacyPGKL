@@ -7,7 +7,7 @@ import type { League } from '../lib/stats'
 import type { OddsRequest } from '../lib/odds.worker'
 import { fmt, record } from '../lib/stats'
 import { Avatar, Card, MemberLink, Stat, Table, Tabs, type Col } from '../components/ui'
-import { PALETTE } from './History'
+import { teamColor } from '../lib/colors'
 
 const METRICS = { Playoffs: 'playoff', Bye: 'bye', Title: 'title' } as const
 type Metric = keyof typeof METRICS
@@ -182,7 +182,7 @@ const OddsChart = memo(function OddsChart({ history, metric, marker }: { history
         <Tooltip contentStyle={{ background: 'var(--panel-2)', border: '1px solid var(--border)' }} itemSorter={(x) => -(x.value as number)} />
         <Legend />
         {marker != null && <ReferenceLine x={chart[marker]?.week} stroke="var(--muted)" strokeDasharray="4 4" />}
-        {ids.map((id, i) => <Line key={id} dataKey={id} name={lg.memberById[id]?.name ?? id} stroke={PALETTE[i % PALETTE.length]} strokeWidth={2} dot={false} isAnimationActive={false} />)}
+        {ids.map((id) => <Line key={id} dataKey={id} name={lg.memberById[id]?.name ?? id} stroke={teamColor(id)} strokeWidth={2} dot={false} isAnimationActive={false} />)}
       </LineChart>
     </ResponsiveContainer>
   )

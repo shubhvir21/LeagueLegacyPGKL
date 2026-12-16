@@ -9,6 +9,7 @@ import { Avatar, Card, MemberLink, Stat } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { signed } from './History'
 import { franchiseElo } from '../lib/elo'
+import { teamColor } from '../lib/colors'
 import type { CSSProperties } from 'react'
 
 export default function Versus() {
@@ -210,7 +211,7 @@ function TaleOfTheTape({ a, b }: { a: string; b: string }) {
   const name = (id: string) => lg.memberById[id]?.name ?? '?'
   const rec = (id: string) => { const r = cr[id]; return r ? record(r.wins, r.losses, r.ties) : '' }
   return (
-    <section className="tape">
+    <section className="tape" style={{ '--ca': teamColor(a), '--cb': teamColor(b) } as CSSProperties}>
       <div className="tape-fighters">
         <Link to={`/member/${a}`} className="tape-side a"><Avatar id={a} size={76} /><b>{name(a)}</b><small>{rec(a)} career</small></Link>
         <div className="tape-center">

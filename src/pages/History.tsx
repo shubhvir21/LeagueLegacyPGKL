@@ -6,7 +6,6 @@ import { Avatar, Card, MemberLink, Table, Tabs, Tip, Trophies, TIPS, type Col } 
 import { teamRankings, type TeamRank } from '../lib/teamRank'
 import { isCurrentTenure, tenureOf } from '../lib/tenure'
 
-export const PALETTE = ['#7c8cff', '#3ddc97', '#f2c35b', '#ff7a8a', '#a78bfa', '#5ec8f2', '#ff9f5a', '#c6e66b', '#f0abfc', '#8a93a6', '#4fd1c5', '#e8b4b8']
 
 const STANDINGS_TABS = ['All-Time', 'Playoffs', 'Advanced'] as const
 const SEASON_TABS = ['Champions', 'Chumpions'] as const

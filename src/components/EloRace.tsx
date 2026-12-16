@@ -1,5 +1,5 @@
-// Elo race: a popup that replays every manager's rating week by week. Lines draw left to right,
-// each manager's avatar rides the tip of their line, and labels jostle as the order changes.
+// Elo race: a popup that replays every manager's rating week by week as a bar-chart race.
+// Bars grow and shrink with each rating and slide past each other as the order changes.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLeague } from '../lib/data'
@@ -8,7 +8,13 @@ import { Icon } from './Icon'
 
 export interface RaceLine { key: string; fid: string; name: string; color: string; pts: EloPoint[] }
 
-const SPEEDS = [{ label: '1×', fps: 5 }, { label: '2×', fps: 10 }, { label: '4×', fps: 20 }]
+/** Light colors (white, gold, light blue) get dark text; everything else gets white. */
+const isLight = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150
+}
+
+const SPEEDS = [{ label: '1×', fps: 2.5 }, { label: '2×', fps: 5 }, { label: '4×', fps: 10 }]
 
 export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => void }) {
   const lg = useLeague()
@@ -22,11 +28,10 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
 
   const [f, setF] = useState(0)
   const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(1)
+  const [speed, setSpeed] = useState(0)
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(900)
   const mobile = w < 560
-  const h = mobile ? 420 : 520
 
   useEffect(() => {
     const el = wrap.current
@@ -59,36 +64,26 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
     return () => cancelAnimationFrame(raf)
   }, [playing, speed, N])
 
-  const pad = { l: mobile ? 34 : 48, r: mobile ? 116 : 170, t: 30, b: 26 }
-  const X = (i: number) => pad.l + (N > 1 ? i / (N - 1) : 0) * (w - pad.l - pad.r)
-  const Y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (h - pad.t - pad.b)
-
-  // Where each line is at frame f (interpolated between weeks), or nothing if it hasn't started.
+  // Where each manager is at frame f (interpolated between weeks), or nothing if they haven't started.
   const at = (xs: readonly (readonly [number, number])[]) => {
     if (!xs.length || xs[0][0] > f) return null
     let k = 0
     while (k + 1 < xs.length && xs[k + 1][0] <= f) k++
     const [i0, v0] = xs[k], nxt = xs[k + 1]
-    if (!nxt) return { i: i0, v: v0, upto: k, done: true }
-    const t = (f - i0) / (nxt[0] - i0)
-    return { i: i0 + (nxt[0] - i0) * t, v: v0 + (nxt[1] - v0) * t, upto: k, done: false }
+    if (!nxt) return v0
+    return v0 + (nxt[1] - v0) * ((f - i0) / (nxt[0] - i0))
   }
-  const tips = series.map((s) => ({ s, p: at(s.xs) })).filter((x): x is { s: (typeof series)[number]; p: NonNullable<ReturnType<typeof at>> } => !!x.p)
-  // Labels: same order as the lines, nudged apart so they never overlap.
-  const gap = mobile ? 17 : 20
-  const labels = [...tips].sort((a, b) => b.p.v - a.p.v).map((t) => ({ ...t, ly: Y(t.p.v) }))
-  for (let i = 1; i < labels.length; i++) labels[i].ly = Math.max(labels[i].ly, labels[i - 1].ly + gap)
-  const over = labels.length ? labels.at(-1)!.ly - (h - pad.b) : 0
-  if (over > 0) for (const l of labels) l.ly -= over
-  for (let i = labels.length - 2; i >= 0; i--) labels[i].ly = Math.min(labels[i].ly, labels[i + 1].ly - gap)
-
+  const bars = series.map((s) => ({ s, v: at(s.xs) })).filter((x): x is { s: (typeof series)[number]; v: number } => x.v != null).sort((a, b) => b.v - a.v)
+  const rank = new Map(bars.map((b, i) => [b.s.key, i]))
   const cur = keys[Math.min(N - 1, Math.round(f))] ?? 0
   const yr = Math.floor(cur / 100), wk = cur % 100
-  const leader = labels[0]
-  const seasons = [...new Set(keys.map((k) => Math.floor(k / 100)))]
+  const leader = bars[0]
   const avatar = (fid: string) => lg.memberById[fid]?.avatar
-  const r = mobile ? 10 : 13
-  const ticks = Array.from({ length: (hi - lo) / 100 + 1 }, (_, i) => lo + i * 100).filter((v, i, a) => a.length < 12 || i % 2 === 0)
+  const rowH = mobile ? 34 : 44
+  // Bars start just under the lowest rating of the whole race, so differences stay visible.
+  const base = lo - 100
+  // Leave room after the bar for the avatar and rating.
+  const width = (v: number) => `calc((100% - ${mobile ? 64 : 90}px) * ${Math.max(0.03, (v - base) / (hi - base)).toFixed(4)})`
 
   return createPortal(
     <div className="modal race-modal" role="dialog" aria-label="Elo race" onClick={onClose}>
@@ -98,53 +93,32 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
             <div className="race-kicker">The Elo Race</div>
             <div className="race-when"><b>{yr}</b> · {wk === 0 ? 'Preseason' : `Week ${wk}`}</div>
           </div>
-          {leader && <div className="race-leader" style={{ borderColor: leader.s.color }}><span>Leading</span><b>{leader.s.name}</b><i>{Math.round(leader.p.v)}</i></div>}
+          {leader && <div className="race-leader" style={{ borderColor: leader.s.color }}><span>Leading</span><b>{leader.s.name}</b><i>{Math.round(leader.v)}</i></div>}
           <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
         </header>
-        <div ref={wrap} className="race-chart">
-          <svg width={w} height={h} role="img" aria-label="Elo ratings over time">
-            <defs>
-              {tips.map(({ s }) => <clipPath key={s.key} id={`rc-${s.key}`}><circle r={r} /></clipPath>)}
-            </defs>
-            {seasons.map((y, i) => {
-              const xs = keys.map((k, j) => (Math.floor(k / 100) === y ? j : -1)).filter((j) => j >= 0)
-              const x0 = X(xs[0]), x1 = X(xs.at(-1)!)
-              return (
-                <g key={y}>
-                  {i % 2 === 0 && <rect x={x0} y={pad.t} width={Math.max(0, x1 - x0)} height={h - pad.t - pad.b} fill="rgba(255,255,255,.025)" />}
-                  <text x={x0 + 4} y={pad.t - 10} className="race-year">{y}</text>
-                </g>
-              )
-            })}
-            {ticks.map((v) => (
-              <g key={v}>
-                <line x1={pad.l} x2={w - pad.r} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,.05)" />
-                <text x={pad.l - 6} y={Y(v) + 4} textAnchor="end" className="race-tick">{mobile ? `${(v / 1000).toFixed(1)}k` : v}</text>
-              </g>
-            ))}
-            <line x1={X(f)} x2={X(f)} y1={pad.t} y2={h - pad.b} stroke="rgba(255,255,255,.12)" strokeDasharray="3 4" />
-            {tips.map(({ s, p }) => {
-              const pts = s.xs.slice(0, p.upto + 1).map(([i, v]) => `${X(i)},${Y(v)}`)
-              pts.push(`${X(p.i)},${Y(p.v)}`)
-              return <polyline key={s.key} points={pts.join(' ')} fill="none" stroke={s.color} strokeWidth={mobile ? 2 : 2.5} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
-            })}
-            {labels.map(({ s, p, ly }) => {
-              const tx = X(p.i), ty = Y(p.v)
-              const av = avatar(s.fid)
-              return (
-                <g key={s.key}>
-                  <line x1={tx + r} y1={ty} x2={w - pad.r + 8} y2={ly} stroke={s.color} strokeOpacity={0.35} />
-                  <g transform={`translate(${tx},${ty})`}>
-                    <circle r={r + 2} fill="#0b0c10" stroke={s.color} strokeWidth={2} />
-                    {av
-                      ? <image href={`https://sleepercdn.com/avatars/thumbs/${av}`} x={-r} y={-r} width={r * 2} height={r * 2} clipPath={`url(#rc-${s.key})`} />
-                      : <text textAnchor="middle" y={4} className="race-init">{s.name.slice(0, 2).toUpperCase()}</text>}
-                  </g>
-                  <text x={w - pad.r + 12} y={ly + 4} className="race-label"><tspan fill={s.color}>●</tspan> {mobile ? s.name.slice(0, 8) : s.name} <tspan className="race-val">{Math.round(p.v)}</tspan></text>
-                </g>
-              )
-            })}
-          </svg>
+        <div ref={wrap} className="race-chart race-bars" style={{ height: series.length * rowH }}>
+          {series.map((sr) => {
+            const i = rank.get(sr.key)
+            const b = i == null ? null : bars[i]
+            const av = avatar(sr.fid)
+            // Short bars can't fit the name: it moves outside, after the rating.
+            const outside = !b || (b.v - base) / (hi - base) < (mobile ? 0.42 : 0.24)
+            return (
+              <div key={sr.key} className={`race-bar-row ${b ? '' : 'waiting'}`} style={{ transform: `translateY(${(i ?? series.length) * rowH}px)`, height: rowH }}>
+                <span className="race-rank">{i == null ? '' : i + 1}</span>
+                <div className="race-bar-track">
+                  <div className="race-bar" style={{ width: b ? width(b.v) : '0%', background: `linear-gradient(90deg, ${sr.color}cc, ${sr.color})`, boxShadow: i === 0 ? `0 0 18px ${sr.color}66` : undefined }}>
+                    {!outside && <span className="race-bar-name" style={{ color: isLight(sr.color) ? '#0b0c10' : '#fff' }}>{sr.name}</span>}
+                  </div>
+                  <span className="race-bar-tip">
+                    {av ? <img src={`https://sleepercdn.com/avatars/thumbs/${av}`} alt="" /> : <i>{sr.name.slice(0, 2).toUpperCase()}</i>}
+                    <b>{b ? Math.round(b.v).toLocaleString() : ''}</b>
+                    {outside && <span className="race-bar-out">{sr.name}</span>}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
         </div>
         <footer className="race-controls">
           <button className="race-btn primary" onClick={() => { if (f >= N - 1) setF(0); setPlaying(!playing) }} aria-label={playing ? 'Pause' : 'Play'}>

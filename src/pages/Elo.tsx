@@ -7,8 +7,7 @@ import { Avatar, Card, Tip, TIPS } from '../components/ui'
 import { ELO, FINISH, REG_BONUS, franchiseElo, tierOf, TIERS, type EloPoint } from '../lib/elo'
 import { tenures } from '../lib/tenure'
 import { EloRace } from '../components/EloRace'
-// Okabe-Ito colorblind-safe set plus IBM violet, white and gray.
-const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#E6E6E6', '#56B4E9', '#F0E442', '#D55E00', '#785EF0', '#8C8C8C']
+import { archivedColor, teamColor } from '../lib/colors'
 
 const ARCHIVED = 0.4
 interface Series { key: string; fid: string; current: boolean; pts: EloPoint[]; name: string; left: number | null; rating: number; peak?: EloPoint; low?: EloPoint }
@@ -16,9 +15,8 @@ interface Series { key: string; fid: string; current: boolean; pts: EloPoint[]; 
 export default function Elo() {
   const lg = useLeague()
   const e = franchiseElo(lg)
-  // Colors follow the franchise, not its rank, so nobody's line changes color when rankings move.
-  const slot = Object.fromEntries(Object.keys(e.current).sort().map((id, i) => [id, i]))
-  const color = (fid: string) => COLORS[slot[fid] % COLORS.length]
+  // Each team has a fixed color (lib/colors); past managers get muted colors of their own.
+  const color = (x: { fid: string; current: boolean; name: string }) => (x.current ? teamColor(x.fid) : archivedColor(x.name))
   const years = [...new Set(Object.values(e.history).flat().map((p) => p.season))].sort((a, b) => b - a)
   const mobile = useMobile()
   const [season, setSeason] = useState<'all' | number>('all')
@@ -73,7 +71,7 @@ export default function Elo() {
         <h1>Elo Ratings</h1>
         <button type="button" className="race-launch" onClick={() => setRace(true)}><span className="race-launch-icon">▶</span> Watch the Elo race</button>
       </div>
-      {race && <EloRace lines={all.filter((x) => x.current).map((x) => ({ key: x.key, fid: x.fid, name: x.name, color: color(x.fid), pts: x.pts }))} onClose={() => setRace(false)} />}
+      {race && <EloRace lines={all.filter((x) => x.current).map((x) => ({ key: x.key, fid: x.fid, name: x.name, color: color(x), pts: x.pts }))} onClose={() => setRace(false)} />}
       <Card
         title="Rating History"
         sub={mobile ? 'Tap teams to highlight them. Dashed lines mark the tiers.' : 'Click teams to highlight them; drag the handles under the chart to zoom. Dashed lines mark the tiers.'}
@@ -94,9 +92,9 @@ export default function Elo() {
       >
         <div className="elo-chips">
           {series.map((x, i) => (
-            <button key={x.key} type="button" onClick={() => toggle(x.key)} className="elo-chip" style={{ opacity: shown(x.key) ? (x.current ? 1 : 0.7) : 0.45, borderColor: focus.has(x.key) ? color(x.fid) : undefined, cursor: 'pointer' }}>
+            <button key={x.key} type="button" onClick={() => toggle(x.key)} className="elo-chip" style={{ opacity: shown(x.key) ? (x.current ? 1 : 0.7) : 0.45, borderColor: focus.has(x.key) ? color(x) : undefined, cursor: 'pointer' }}>
               <span className="muted">{x.current ? i + 1 : '–'}</span>
-              <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={color(x.fid)} strokeWidth="3" strokeOpacity={x.current ? 1 : ARCHIVED} /></svg>
+              <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={color(x)} strokeWidth="3" strokeOpacity={x.current ? 1 : ARCHIVED} /></svg>
               {x.current && <Avatar id={x.fid} size={18} />}<span>{x.name}</span>
               <b>{x.rating}</b>
               {x.current ? <span className={`tier-tag ${tierOf(x.rating).toLowerCase()}`}>{tierOf(x.rating)}</span> : <span className="muted small">left {x.left}</span>}
@@ -114,7 +112,7 @@ export default function Elo() {
             {TIERS.filter((t) => t.min > 0).map((t) => <ReferenceLine key={t.name} y={t.min} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: t.name, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 10 }} />)}
             <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--border)' }} itemSorter={(item) => -Number(item.value ?? 0)} />
             {series.map((x) => (
-              <Line key={x.key} dataKey={x.key} name={x.current ? x.name : `${x.name} (left ${x.left})`} stroke={color(x.fid)} strokeWidth={focus.has(x.key) ? 3.5 : 2} strokeOpacity={shown(x.key) ? (x.current ? 1 : ARCHIVED) : 0.12} dot={false} connectNulls isAnimationActive={false} />
+              <Line key={x.key} dataKey={x.key} name={x.current ? x.name : `${x.name} (left ${x.left})`} stroke={color(x)} strokeWidth={focus.has(x.key) ? 3.5 : 2} strokeOpacity={shown(x.key) ? (x.current ? 1 : ARCHIVED) : 0.12} dot={false} connectNulls isAnimationActive={false} />
             ))}
             {!mobile && data.length > 20 && <Brush dataKey="key" height={24} stroke="var(--muted)" fill="var(--panel-2)" travellerWidth={8} />}
           </LineChart>

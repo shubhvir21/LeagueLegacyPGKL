@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
+import { teamColor } from '../lib/colors'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useLeague } from '../lib/data'
 import { fmt, ordinal, pct, record, type Game, type Season as SeasonT, type TeamSeason } from '../lib/stats'
@@ -147,8 +148,8 @@ export function GameCard({ g, label }: { g: Game; label?: (id: string) => string
   const aWin = g.aPts > g.bPts, bWin = g.bPts > g.aPts
   return (
     <div className="game">
-      <Link to={`/member/${g.a}`} className={`game-side ${aWin ? 'win' : ''}`}><Avatar id={g.a} size={22} /> {nm(g.a)}<b>{fmt(g.aPts)}</b></Link>
-      <Link to={`/member/${g.b}`} className={`game-side ${bWin ? 'win' : ''}`}><Avatar id={g.b} size={22} /> {nm(g.b)}<b>{fmt(g.bPts)}</b></Link>
+      <Link to={`/member/${g.a}`} className={`game-side ${aWin ? 'win' : ''}`} style={{ '--tc': teamColor(g.a) } as CSSProperties}><Avatar id={g.a} size={22} /> {nm(g.a)}<b>{fmt(g.aPts)}</b></Link>
+      <Link to={`/member/${g.b}`} className={`game-side ${bWin ? 'win' : ''}`} style={{ '--tc': teamColor(g.b) } as CSSProperties}><Avatar id={g.b} size={22} /> {nm(g.b)}<b>{fmt(g.bPts)}</b></Link>
     </div>
   )
 }

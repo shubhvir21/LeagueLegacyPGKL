@@ -6,7 +6,7 @@ import { teamRankings } from '../lib/teamRank'
 import { money, valuationsOf } from '../lib/valuation'
 import { ordinal, type TeamSeason } from '../lib/stats'
 import { Card, MemberLink, Tabs } from '../components/ui'
-import { PALETTE } from './History'
+import { teamColor } from '../lib/colors'
 
 // Rows are ordered by dynasty points: title 5, runner-up 3, third 2, any other playoff trip 1.
 const METRICS = ['Franchise Value', 'Legacy Score', 'Elo', 'Finish'] as const
@@ -87,7 +87,7 @@ export function DynastySection() {
             <Tooltip contentStyle={{ background: 'var(--panel-2)', border: '1px solid var(--border)' }} formatter={(v) => (metric === 'Franchise Value' ? money(Number(v)) : String(v))}
               itemSorter={(x) => (metric === 'Finish' ? 1 : -1) * Number(x.value)} />
             <Legend />
-            {rows.map((r, i) => <Line key={r.id} dataKey={r.id} name={name(r.id)} stroke={PALETTE[i % PALETTE.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls isAnimationActive={false} />)}
+            {rows.map((r) => <Line key={r.id} dataKey={r.id} name={name(r.id)} stroke={teamColor(r.id)} strokeWidth={2} dot={{ r: 3 }} connectNulls isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
       </Card>

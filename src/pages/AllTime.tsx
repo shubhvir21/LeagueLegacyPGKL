@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { teamColor } from '../lib/colors'
 import { useLeague } from '../lib/data'
 import { playersOf } from '../lib/players'
 import { FLEX } from '../lib/lineup'
@@ -69,7 +70,7 @@ export default function AllTime() {
   const mvp = team.picks.length ? [...team.picks].sort((a, b) => b.e.pts - a.e.pts)[0].e : null
 
   return (
-    <div className="page">
+    <div className="page" style={member === 'ALL' ? undefined : { '--tc': teamColor(member) } as CSSProperties}>
       <div className="page-head">
         <div>
           <h1>All-Time Teams</h1>
@@ -90,7 +91,7 @@ export default function AllTime() {
         const i = TEAMS.indexOf(tier)
         const t = teams[i]
         return (
-          <Card title={`${member === 'ALL' ? 'All-League' : 'All-Franchise'} Teams`}
+          <Card className={member === 'ALL' ? undefined : 'tinted'} title={`${member === 'ALL' ? 'All-League' : 'All-Franchise'} Teams`}
             sub={mode === 'Career' ? 'Total starting-lineup points with the franchise' : 'Best single season of starting points'}
             right={<b>{fmt(t.total, 0)}</b>}>
             <Tabs tabs={TEAMS} value={tier} onChange={setTier} />
@@ -103,7 +104,7 @@ export default function AllTime() {
       <Card title="All-Time Team Rankings" sub="Each franchise's First Team total, same mode">
         <div className="at-rank">
           {ranking.map((r, i) => (
-            <button key={r.id} className={`at-rank-row ${r.id === member ? 'active' : ''}`} onClick={() => setMember(r.id)}>
+            <button key={r.id} className={`at-rank-row ${r.id === member ? 'active' : ''}`} style={{ '--tc': teamColor(r.id) } as CSSProperties} onClick={() => setMember(r.id)}>
               <span className="muted">{i + 1}</span><MemberLink id={r.id} /><b>{fmt(r.total, 0)}</b>
             </button>
           ))}
@@ -115,7 +116,7 @@ export default function AllTime() {
 
 function Row({ slot, e, showTeam }: { slot: string; e: Entry; showTeam: boolean }) {
   return (
-    <div className="at-row">
+    <div className="at-row" style={{ '--tc': teamColor(e.memberId) } as CSSProperties}>
       <span className="at-slot">{slot === 'FLEX' ? 'FLX' : slot}</span>
       <PlayerLink id={e.pid} />
       <span className="muted at-meta">
