@@ -9,7 +9,7 @@ export const TEAM_COLORS: Record<string, string> = {
   '827227714577620992': '#87CEEB', // kunalpatel32 — light blue
   '1120898664945352704': '#0072B2', // cgerdeman21 — blue (original palette)
   '735999210972934144': '#FF69B4', // JamieOlson — bright pink
-  '810040551452827648': '#FFFFFF', // mjb3126 — white
+  '810040551452827648': '#DDD8CC', // mjb3126 — off-white (softer than pure white)
   '995386750237249536': '#A6A6A6', // FerdaOneTime69 — light gray
   '1362926939144228864': '#009E73', // gr8fuld3ad — green (kept from the old palette)
 }
