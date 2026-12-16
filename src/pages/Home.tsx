@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/data'
 import { fmt, headToHead, record, type Game, type ScheduledGame } from '../lib/stats'
 import { Avatar, Card, MemberLink, RankBadge, TeamName } from '../components/ui'
-import { powerRankings } from '../lib/weekly'
-import { gameOdds, preGameOdds } from '../lib/upsets'
+import { gameOdds, preGameOdds, UPSET_LINE } from '../lib/upsets'
 import { GameCard } from './Season'
 import { playersOf } from '../lib/players'
 import { PlayerLink } from '../components/PlayerLink'
@@ -61,11 +60,8 @@ export default function Home() {
   ].sort((a, b) => b.created - a.created).slice(0, 10)
   const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
-  const story = current.complete
-    ? <SeasonStoryStrip key="story" year={current.year} />
-    : lastGames.length > 0
-      ? <WeeklyStoryStrip key="story" year={current.year} week={lastWeek} games={lastGames} />
-      : null
+  // The season story shows once the year is over; in season, the slate and results carry the page.
+  const story = current.complete ? <SeasonStoryStrip key="story" year={current.year} /> : null
 
   const upcomingCard = upcoming.length > 0 && (
     <Card
@@ -75,7 +71,7 @@ export default function Home() {
       sub={phase === 'live' ? 'In progress · pre-game win odds' : 'Up next · pre-game win odds'}
       right={phase === 'live' ? <Link to="/matchups">Live scores →</Link> : <Link to={`/season/${current.year}`}>Schedule →</Link>}
     >
-      <div className="game-grid home-carousel">{upcoming.map((g) => <Preview key={g.a} g={g} odds />)}</div>
+      <Carousel>{upcoming.map((g) => <Preview key={g.a} g={g} odds />)}</Carousel>
     </Card>
   )
 
@@ -86,19 +82,31 @@ export default function Home() {
       title={<span className="slate-title"><span className="slate-week">Week {lastWeek}</span> Results</span>}
       right={<Link to={`/season/${current.year}`}>Season page →</Link>}
     >
-      <div className="game-grid home-carousel">{lastGames.map((g) => <GameCard key={g.a} g={g} />)}</div>
+      <Carousel>{lastGames.map((g) => <ResultCard key={g.a} g={g} games={lastGames} />)}</Carousel>
     </Card>
   )
 
-  const main: ReactNode[] =
-    phase === 'live' ? [upcomingCard, story, resultsCard]
-    : phase === 'between' ? [story, resultsCard, upcomingCard]
-    : [story, <OffseasonCard key="offseason" year={current.year} />]
+  // In season the games lead the page in a full-width row; the offseason keeps the story and countdown.
+  const slate: ReactNode[] =
+    phase === 'live' ? [upcomingCard, resultsCard]
+    : phase === 'between' ? [resultsCard, upcomingCard]
+    : []
+  const main: ReactNode[] = phase === 'offseason' ? [story, <OffseasonCard key="offseason" year={current.year} />] : []
+  // Playoff picture from the latest published odds: clinched, bye, eliminated.
+  const latestOdds = Object.entries(lg.raw.frozen ?? {})
+    .filter(([k]) => k.startsWith(`${current.year}|`))
+    .sort((a, b) => Number(b[0].split('|')[1]) - Number(a[0].split('|')[1]))[0]?.[1]
+  const statusOf = (id: string) => {
+    if (current.complete) return null
+    const o = latestOdds?.teams.find((t) => t.memberId === id)
+    if (!o) return null
+    return o.bye === 1 ? 'bye' : o.playoff === 1 ? 'in' : o.playoff === 0 ? 'out' : null
+  }
 
   const SHOWN_CHAMPS = 3
   return (
     <div className="page home-gameday">
-      <section className="home-hero">
+      <section className={`home-hero ${phase === 'offseason' ? '' : 'slim'}`}>
         <div className="home-hero-main">
           <div className="eyebrow">Est. {lg.seasons.at(-1)?.year} · {current.year} season</div>
           <h1>{current.name}</h1>
@@ -118,24 +126,25 @@ export default function Home() {
             </div>
           </Link>
         )}
+        {pastChamps.length > 0 && (
+            <ol className="home-champ-history" aria-label="Past champions">
+              {pastChamps.slice(0, SHOWN_CHAMPS).map((s) => (
+                <li key={s.year}>
+                  <Link to={`/season/${s.year}`} className="home-champ-history-chip">
+                    <span className="champ-year">{s.year}</span>
+                    <Avatar id={s.champion!} size={18} />
+                    <span className="champ-name">{lg.memberById[s.champion!]?.name}</span>
+                  </Link>
+                </li>
+              ))}
+              {pastChamps.length > SHOWN_CHAMPS && (
+                <li><Link to="/history" className="home-champ-history-chip more">+{pastChamps.length - SHOWN_CHAMPS} more</Link></li>
+              )}
+            </ol>
+          )}
       </section>
 
-      {pastChamps.length > 0 && (
-        <ol className="home-champ-history" aria-label="Past champions">
-          {pastChamps.slice(0, SHOWN_CHAMPS).map((s) => (
-            <li key={s.year}>
-              <Link to={`/season/${s.year}`} className="home-champ-history-chip">
-                <span className="champ-year">{s.year}</span>
-                <Avatar id={s.champion!} size={18} />
-                <span className="champ-name">{lg.memberById[s.champion!]?.name}</span>
-              </Link>
-            </li>
-          ))}
-          {pastChamps.length > SHOWN_CHAMPS && (
-            <li><Link to="/history" className="home-champ-history-chip more">+{pastChamps.length - SHOWN_CHAMPS} more</Link></li>
-          )}
-        </ol>
-      )}
+      {slate.length > 0 && <div className="home-slate">{slate}</div>}
 
       <div className="home-layout">
         <div className="home-main">
@@ -145,8 +154,8 @@ export default function Home() {
 
         <aside className="home-aside">
           <Card title={`${current.year} Standings`} right={<Link to={`/season/${current.year}`}>Full season →</Link>}>
-            <div className="table-wrap"><table className="fit-table home-standings"><tbody>{current.teamSeasons.map((t) => (
-              <tr key={t.memberId}>
+            <div className="table-wrap"><table className="fit-table home-standings"><tbody>{current.teamSeasons.map((t, i) => (
+              <tr key={t.memberId} className={!current.complete && i === current.playoffTeams - 1 ? 'cutline' : undefined}>
                 <td><RankBadge rank={t.finalRank ?? t.regRank} n={current.teams} final={current.complete} /></td>
                 <td className="grow">
                   <Link to={`/season/${current.year}/team/${t.memberId}`} className="member-link">
@@ -155,12 +164,13 @@ export default function Home() {
                     <span className="show-mobile">{lg.memberById[t.memberId]?.name}</span>
                   </Link>
                 </td>
+                <td className="status-cell">{(() => { const st = statusOf(t.memberId); return st && <span className={`po-tag ${st}`} title={st === 'bye' ? 'Clinched a first-round bye' : st === 'in' ? 'Clinched a playoff spot' : 'Eliminated from playoff contention'}>{st === 'bye' ? 'BYE' : st === 'in' ? 'IN' : 'OUT'}</span> })()}</td>
                 <td>{record(t.wins, t.losses, t.ties)}</td>
-                <td className="right hide-mobile">{fmt(t.pf)}</td>
+                <td className="right hide-mobile pf-cell">{fmt(t.pf, 0)}</td>
               </tr>
             ))}</tbody></table></div>
+            {!current.complete && <div className="muted small standings-key">Dashed line: playoff cut ({current.playoffTeams} teams){latestOdds ? ' · IN / BYE / OUT from the latest playoff odds' : ''}</div>}
           </Card>
-          <Collapsible label="League Activity">
           <Card title="League Activity" sub="Latest transactions." right={<Link to="/frontoffice">All →</Link>}>
             <ul className="feed">
               {activity.map((a, i) => (
@@ -196,7 +206,6 @@ export default function Home() {
               {!activity.length && <li className="muted">No transactions yet.</li>}
             </ul>
           </Card>
-          </Collapsible>
         </aside>
       </div>
     </div>
@@ -253,21 +262,29 @@ export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean 
   const side = (id: string, pct?: number) => {
     const t = team(id)
     return (
-      <Link to={`/member/${id}`} className="game-side win">
-        <Avatar id={id} size={22} /> <TeamName id={id} season={g.season} />
-        <span className="preview-form" aria-label="Last 3 results">{form(id).map((r, i) => <i key={i} className={r}>{r}</i>)}</span>
-        <span className="muted small rec">{t ? record(t.wins, t.losses, t.ties) : ''}{pct != null && <b className="preview-pct"> {Math.round(pct * 100)}%</b>}</span>
+      <Link to={`/member/${id}`} className={`game-side win preview-side ${pct != null && pct > 0.5 ? 'fav' : ''}`}>
+        <Avatar id={id} size={28} />
+        <span className="preview-id">
+          <TeamName id={id} season={g.season} />
+          <span className="preview-sub">
+            <span className="preview-form" aria-label="Last 3 results">{form(id).map((r, i) => <i key={i} className={r}>{r}</i>)}</span>
+            <span className="rec">{t ? record(t.wins, t.losses, t.ties) : ''}</span>
+          </span>
+        </span>
+        {pct != null && <b className="preview-pct">{Math.round(pct * 100)}<small>%</small></b>}
       </Link>
     )
   }
   return (
     <div className="preview">
       <div className="game">{side(g.a, p?.pA)}{side(g.b, p ? 1 - p.pA : undefined)}</div>
-      {p && (
-        <div className="preview-bar" title={`Projected ${fmt(p.expA, 1)} – ${fmt(p.expB, 1)}`}>
-          <span style={{ width: `${p.pA * 100}%` }} />
+      {p && (<>
+        <div className="preview-bar" title={`Projected ${fmt(p.expA, 1)} – ${fmt(p.expB, 1)}`} aria-label={`Win odds ${Math.round(p.pA * 100)}% – ${Math.round((1 - p.pA) * 100)}%`}>
+          <span className={`a ${p.pA >= 0.5 ? 'fav' : ''}`} style={{ width: `${p.pA * 100}%` }} />
+          <span className={`b ${p.pA < 0.5 ? 'fav' : ''}`} />
         </div>
-      )}
+        <div className="preview-proj muted small"><span>Proj {fmt(p.expA, 1)}</span><span>Proj {fmt(p.expB, 1)}</span></div>
+      </>)}
       {playoffMeets.length > 0 && (
         <div className="preview-note"><Icon name="trophy" size={12} /> {playoffMeets.length === 1 ? `Met in the ${playoffMeets[0].season} playoffs` : `${playoffMeets.length} playoff meetings (last ${Math.max(...playoffMeets.map((x) => x.season))})`}</div>
       )}
@@ -326,51 +343,6 @@ function StoryStrip({ title, right, beats }: { title: string; right?: ReactNode;
         })}
       </ul>
     </section>
-  )
-}
-
-/** In-season: narrative beats from the latest completed week. */
-function WeeklyStoryStrip({ year, week, games }: { year: number; week: number; games: Game[] }) {
-  const lg = useLeague()
-  const power = useMemo(() => powerRankings(lg, year), [lg, year])
-  const latest = power.at(-1)
-  const upset = useMemo(
-    () => gameOdds(lg).filter((o) => o.g.season === year && o.g.week === week && o.winner).sort((a, b) => a.pWinner - b.pWinner)[0],
-    [lg, year, week],
-  )
-  const sides = games.flatMap((g) => [
-    { id: g.a, pts: g.aPts, opp: g.b, oppPts: g.bPts },
-    { id: g.b, pts: g.bPts, opp: g.a, oppPts: g.aPts },
-  ]).filter((x) => x.pts > 0)
-  if (!sides.length) return null
-  const nm = (id: string) => lg.memberById[id]?.name ?? id
-  const top = [...sides].sort((a, b) => b.pts - a.pts)[0]
-  const low = [...sides].sort((a, b) => a.pts - b.pts)[0]
-  const wins = sides.filter((x) => x.pts > x.oppPts)
-  const close = [...wins].sort((a, b) => (a.pts - a.oppPts) - (b.pts - b.oppPts))[0]
-  const blow = [...wins].sort((a, b) => (b.pts - b.oppPts) - (a.pts - a.oppPts))[0]
-  const hot = latest ? [...latest.rows].sort((a, b) => b.recent - a.recent)[0] : null
-  const pct = (p: number) => `${Math.round(p * 100)}%`
-
-  const beats: StoryBeat[] = [
-    { icon: 'rocket', label: 'Top score', who: nm(top.id), detail: fmt(top.pts, 1), to: `/member/${top.id}` },
-    { icon: 'minus', label: 'Low score', who: nm(low.id), detail: `${fmt(low.pts, 1)} · owes the recap`, to: `/member/${low.id}`, tone: 'neg' },
-  ]
-  if (close) beats.push({ icon: 'scale', label: 'Closest', who: nm(close.id), detail: `over ${nm(close.opp)} by ${fmt(close.pts - close.oppPts, 1)}`, to: `/member/${close.id}` })
-  if (blow && blow !== close) beats.push({ icon: 'zap', label: 'Blowout', who: nm(blow.id), detail: `over ${nm(blow.opp)} by ${fmt(blow.pts - blow.oppPts, 1)}`, to: `/member/${blow.id}`, tone: 'pos' })
-  if (upset && upset.pWinner < 0.5) {
-    beats.push({ icon: 'zap', label: 'Upset', who: nm(upset.winner!), detail: `won at ${pct(upset.pWinner)} vs ${nm(upset.loser!)}`, to: `/member/${upset.winner!}`, tone: 'pos' })
-  }
-  if (hot) {
-    beats.push({ icon: 'flame', label: 'Hottest', who: <TeamName id={hot.memberId} season={year} />, detail: `${fmt(hot.recent, 1)} /g last 3`, to: `/member/${hot.memberId}` })
-  }
-
-  return (
-    <StoryStrip
-      title={`Week ${week} story`}
-      right={<Link to={`/season/${year}`}>Full recap →</Link>}
-      beats={beats.slice(0, 6)}
-    />
   )
 }
 
@@ -454,3 +426,43 @@ function SeasonStoryStrip({ year }: { year: number }) {
     />
   )
 }
+
+/** Horizontal swipe row on phones (grid on wider screens) with position dots. */
+function Carousel({ children }: { children: ReactNode[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(0)
+  const n = children.length
+  const onScroll = () => {
+    const el = ref.current
+    if (!el || !el.firstElementChild) return
+    const w = (el.firstElementChild as HTMLElement).offsetWidth + 10
+    setAt(Math.min(n - 1, Math.round(el.scrollLeft / w)))
+  }
+  return (
+    <>
+      <div ref={ref} className="game-grid home-carousel" onScroll={onScroll}>{children}</div>
+      {n > 1 && <div className="carousel-dots" aria-hidden="true">{children.map((_, i) => <i key={i} className={i === at ? 'on' : ''} />)}</div>}
+    </>
+  )
+}
+
+/** A final score with tags for the week's high score and upsets. */
+function ResultCard({ g, games }: { g: Game; games: Game[] }) {
+  const lg = useLeague()
+  const top = Math.max(...games.flatMap((x) => [x.aPts, x.bPts]))
+  const o = gameOdds(lg).find((x) => x.g.season === g.season && x.g.week === g.week && x.g.a === g.a && x.g.b === g.b)
+  const upset = o?.winner && o.pWinner < UPSET_LINE
+  const high = g.aPts === top || g.bPts === top
+  return (
+    <div className="home-result">
+      <GameCard g={g} />
+      {(upset || high) && (
+        <div className="home-result-tags">
+          {high && <span className="result-tag high"><Icon name="trophy" size={11} /> High score of the week</span>}
+          {upset && <span className="result-tag upset">Upset · {Math.round(o!.pWinner * 100)}% pre-game</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+

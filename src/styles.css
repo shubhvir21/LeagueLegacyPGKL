@@ -1676,3 +1676,81 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .fo-quad.tl, .fo-quad.bl { left: 40px; }
   .fo-list-row { padding: 13px 0; }
 }
+
+/* ---------- Home: gameday polish ---------- */
+/* Past champions ride inside the hero, under the reigning champion. */
+.home-hero .home-champ-history { position: relative; flex-basis: 100%; margin: -6px 0 0; order: 3; }
+.home-hero .home-champ-history-chip { background: rgba(8, 9, 12, .4); }
+/* In season the hero is a slim header so the games lead the page. */
+.home-hero.slim { padding: 16px 22px; gap: 12px 20px; }
+.home-hero.slim h1 { font-size: 24px; }
+.home-hero.slim .home-champ { padding: 8px 14px 8px 8px; gap: 10px; }
+.home-hero.slim .home-champ .avatar, .home-hero.slim .home-champ img { width: 40px !important; height: 40px !important; }
+.home-hero.slim .home-champ-meta .small { display: none; }
+
+/* Full-width row of this week's games and last week's results. */
+.home-slate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.home-slate .game-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+
+/* Matchup preview: name gets the full row; form and record sit under it; odds on the right. */
+.preview-side { align-items: center; gap: 10px; padding: 10px 12px; }
+.preview-side .preview-id { display: flex !important; flex-direction: column; gap: 4px; flex: 1; min-width: 0; overflow: visible !important; white-space: normal !important; }
+.preview-side .preview-id .team-name { flex: none; }
+.preview-sub { display: flex !important; align-items: center; gap: 8px; flex: none !important; overflow: visible !important; }
+.preview-sub .rec { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.preview-side .preview-pct { flex: none; font-family: var(--display); font-size: 20px; font-weight: 750; letter-spacing: -0.02em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.preview-side .preview-pct small { font-size: 12px; font-weight: 650; margin-left: 1px; }
+.preview-side.fav .preview-pct { color: var(--text); }
+/* Win odds as a two-tone split bar. */
+.preview-bar { display: flex; height: 8px; border-radius: 99px; gap: 2px; background: none; }
+.preview-bar span { display: block; height: 100%; border-radius: 99px; background: rgba(255, 255, 255, .14); }
+.preview-bar span.b { flex: 1; }
+.preview-bar span.fav { background: var(--home-turf, var(--accent)); }
+.preview-proj { display: flex; justify-content: space-between; margin-top: -2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* Results: winner pops, loser recedes, tags for the week's story. */
+.home-result { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.home-results .game-side:not(.win) { opacity: .5; }
+.home-results .game-side.win b { font-size: 15px; }
+.home-result-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.result-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 99px; }
+.result-tag.high { color: var(--gold); background: rgba(242, 195, 91, .1); border: 1px solid rgba(242, 195, 91, .25); }
+.result-tag.upset { color: #ffb38a; background: rgba(255, 140, 90, .1); border: 1px solid rgba(255, 140, 90, .25); }
+
+/* Standings: one line per team, playoff cut and clinch tags. */
+.home-standings { width: 100%; }
+.home-standings td.grow { max-width: 0; width: 100%; }
+.home-standings td.grow .member-link { min-width: 0; }
+.home-standings td.grow .team-name b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-standings td { white-space: nowrap; }
+.home-standings td.pf-cell { color: var(--muted); font-variant-numeric: tabular-nums; }
+.home-standings tr.cutline td { border-bottom: 1px dashed rgba(61, 155, 110, .6) !important; }
+.home-standings td.status-cell { padding-left: 0; padding-right: 4px; width: 1%; }
+.po-tag { font-size: 9.5px; font-weight: 750; letter-spacing: .06em; padding: 2px 5px; border-radius: 4px; }
+.po-tag.in { color: var(--pos); background: rgba(61, 220, 151, .12); }
+.po-tag.bye { color: var(--gold); background: rgba(242, 195, 91, .12); }
+.po-tag.out { color: var(--neg); background: rgba(255, 107, 122, .1); }
+.standings-key { margin-top: 10px; font-size: 11px; }
+
+/* Carousel position dots (phones only). */
+.carousel-dots { display: none; }
+
+@media (max-width: 640px) {
+  .home-hero, .home-hero.slim { flex-wrap: wrap; padding: 12px 14px; gap: 10px; }
+  .home-hero.slim h1 { font-size: 18px; }
+  .home-hero .home-champ-history { margin: 0; }
+  .home-slate { gap: 14px; }
+  .home-slate .game-grid { grid-template-columns: none; }
+  .preview-side .preview-pct { font-size: 18px; }
+  .carousel-dots { display: flex; justify-content: center; gap: 5px; margin-top: 10px; }
+  .carousel-dots i { width: 6px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .18); transition: width .2s, background .2s; }
+  .carousel-dots i.on { width: 16px; background: var(--home-turf); }
+  .topbar { padding-top: max(7px, env(safe-area-inset-top)); padding-bottom: 7px; }
+}
+.preview-sub .rec, .preview-sub .preview-form { flex: none !important; }
+.home-hero.slim .home-champ-badge { display: none; }
+
+.home-standings td { padding-left: 6px; padding-right: 6px; }
+.home-standings td.grow .member-link > span.hide-mobile { flex: 1; min-width: 0; overflow: hidden; }
+.home-standings td.grow .team-name { display: flex !important; width: 100%; }
+.home-standings td.grow .team-name small { display: block; overflow: hidden; text-overflow: ellipsis; }
