@@ -112,6 +112,10 @@ export function buildRecords(lg: League): RecordDef[] {
   const pts = (n: number) => `${n >= 0 ? '+' : ''}${fmt(n, 0)}`
   const detail: Record<string, (r: (typeof cr)[number]) => string> = {
     winpct: (r) => record(r.wins, r.losses, r.ties),
+    medpct: (r) => `${record(medOf(r.key).w, medOf(r.key).l, 0)} vs median`,
+    'medpct-low': (r) => `${record(medOf(r.key).w, medOf(r.key).l, 0)} vs median`,
+    over500: (r) => years(over(r.key).map((t) => t.season)),
+    under500: (r) => years(under(r.key).map((t) => t.season)),
     'winpct-low': (r) => record(r.wins, r.losses, r.ties),
     appct: (r) => `${record(r.apW, r.apL, r.apT)} all-play`,
     'appct-low': (r) => `${record(r.apW, r.apL, r.apT)} all-play`,
@@ -158,10 +162,22 @@ export function buildRecords(lg: League): RecordDef[] {
   career('luck', 'Luckiest All-Time', 'Total luck (actual minus expected H2H wins).', true, (r) => careerSum(tsAll.filter((t) => tk(t) === r.key), (t) => t.luck), (r) => signed(careerSum(tsAll.filter((t) => tk(t) === r.key), (t) => t.luck)))
   career('highs', 'Most Weekly High Scores', 'Weeks finishing as the top scorer.', true, (r) => careerSum(tsAll.filter((t) => tk(t) === r.key), (t) => t.highScores), (r) => String(careerSum(tsAll.filter((t) => tk(t) === r.key), (t) => t.highScores)))
 
+  // Median record and winning / losing seasons, from each manager's own team-seasons.
+  const medOf = (id: string) => { const ts = tsAll.filter((t) => tk(t) === id); return { w: careerSum(ts, (t) => t.medW), l: careerSum(ts, (t) => t.medL) } }
+  const medPct = (r: (typeof cr)[number]) => { const m = medOf(r.key); return m.w / (m.w + m.l || 1) }
+  const medShow = (r: (typeof cr)[number]) => { const m = medOf(r.key); return pct(m.w, m.l) }
+  const crMed = crTwo.filter((r) => { const m = medOf(r.key); return m.w + m.l >= 8 })
+  careerOf(crMed, 'medpct', 'Best Median Win Percentage', 'All-time record in the weekly median game. Needs 2+ seasons.', true, medPct, medShow)
+  const doneSeasons = (id: string) => tsDone.filter((t) => tk(t) === id)
+  const over = (id: string) => doneSeasons(id).filter((t) => t.wins > t.losses)
+  const under = (id: string) => doneSeasons(id).filter((t) => t.wins < t.losses)
+  career('over500', 'Most Seasons Over .500', 'Completed seasons with more wins than losses (incl. median).', true, (r) => over(r.key).length, (r) => String(over(r.key).length))
   careerOf(crTwo, 'winpct-low', 'Worst Win Percentage', 'All-time regular-season win % (incl. median). Needs 2+ seasons.', false, winPct, (r) => pct(r.wins, r.losses, r.ties), true)
   careerOf(crTwo, 'appct-low', 'Worst All-Play Percentage', 'All-time all-play win %. Needs 2+ seasons.', false, apPct, (r) => pct(r.apW, r.apL, r.apT), true)
   careerOf(crTwo, 'ppg-low', 'Worst Points Per Game', 'All-time regular-season points per game. Needs 2+ seasons.', false, ppg, (r) => fmt(ppg(r)), true)
   careerOf(crFull, 'papg', 'Most Points Against Per Game', 'All-time regular-season points allowed per game. The schedule hated you.', false, (r) => r.pa / (r.games || 1), (r) => fmt(r.pa / (r.games || 1)))
+  careerOf(crMed, 'medpct-low', 'Worst Median Win Percentage', 'All-time record in the weekly median game. Needs 2+ seasons.', false, medPct, medShow, true)
+  career('under500', 'Most Seasons Under .500', 'Completed seasons with more losses than wins (incl. median).', false, (r) => under(r.key).length, (r) => String(under(r.key).length))
   careerOf(crPo, 'popct-low', 'Worst Playoff Win Percentage', 'Winners-bracket record. Needs 3+ playoff games.', false, poPct, (r) => pct(r.playoffW, r.playoffL), true)
   career('toilet', 'Most Toilet Bowl Losses', 'Toilet bowl games where you scored less, semifinals and finals.', false, (r) => toiletLosses(r.key), (r) => String(toiletLosses(r.key)))
   career('lows', 'Most Weekly Low Scores', 'Weeks finishing as the bottom scorer.', false, (r) => lows(r.key), (r) => String(lows(r.key)))
@@ -425,6 +441,8 @@ export function buildRecords(lg: League): RecordDef[] {
   add('Streaks & Droughts', 'st-top3', 'Longest Top-3 Scoring Streak', 'Consecutive regular-season weeks as one of the 3 highest scorers.', true, top(streakRows((t) => rankIn(t) <= 3, ordered.filter((t) => t.pts > 0)), (r) => r.value))
   add('Streaks & Droughts', 'st-ploss', 'Longest Playoff Losing Streak', 'Consecutive winners-bracket losses, across seasons.', false, top(streakRows((t) => t.pts < t.oppPts, playoffOrdered), (r) => r.value))
   add('Streaks & Droughts', 'st-bot3', 'Longest Bottom-3 Scoring Streak', 'Consecutive regular-season weeks as one of the 3 lowest scorers.', false, top(streakRows((t) => rankIn(t) > teamsIn(t) - 3, ordered.filter((t) => t.pts > 0)), (r) => r.value))
+  add('Streaks & Droughts', 'st-nohigh', 'Longest Streak Without a Weekly High Score', 'Consecutive regular-season weeks without the top score of the week.', false, top(streakRows((t) => rankIn(t) !== 1, ordered.filter((t) => t.pts > 0)), (r) => r.value))
+  add('Streaks & Droughts', 'st-nolow', 'Longest Streak Without a Weekly Low Score', 'Consecutive regular-season weeks without the bottom score of the week.', true, top(streakRows((t) => rankIn(t) !== teamsIn(t), ordered.filter((t) => t.pts > 0)), (r) => r.value))
   add('Streaks & Droughts', 'st-med', 'Longest Streak Beating the Median', 'Consecutive weeks above the league median.', true, top(streakRows(aboveMed, ordered), (r) => r.value))
   add('Streaks & Droughts', 'st-med-low', 'Longest Streak Below the Median', 'Consecutive weeks at or below the median.', false, top(streakRows((t) => !aboveMed(t), ordered), (r) => r.value))
   const seasonRuns = (pred: (t: TeamSeason) => boolean) =>
