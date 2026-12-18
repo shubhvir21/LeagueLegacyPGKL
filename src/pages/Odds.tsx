@@ -150,6 +150,19 @@ export function OddsSection() {
         <input type="range" min={0} max={last} value={week} className="odds-range" disabled={!history}
           onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onKeyUp={() => setDragging(false)} onBlur={() => setDragging(false)}
           onChange={(e) => setWeekSel(Number(e.target.value))} />
+        <div className="odds-ticks" aria-hidden>
+          {Array.from({ length: last + 1 }, (_, k) => {
+            const lr = season.playoffStart - 1
+            const label = k === 0 ? 'Pre' : k <= lr ? String(k) : ['R1', 'SF', 'F'][k - lr - 1] ?? String(k)
+            const cls = ['odds-tick', k === week ? 'on' : '', k > lr ? 'po' : '', k > 0 && k <= lr && k % 2 && k !== lr ? 'minor' : ''].join(' ')
+            return (
+              <button key={k} type="button" tabIndex={-1} className={cls} disabled={!history}
+                style={{ left: `calc(8px + (100% - 16px) * ${last ? k / last : 0})` }} onClick={() => setWeekSel(k)}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
         {post
           ? <Table key="post" rows={run.teams} cols={postCols} initialSort="t" rowKey={(t) => t.memberId} />
           : <Table key="pre" rows={run.teams} cols={cols} initialSort="po" rowKey={(t) => t.memberId} />}

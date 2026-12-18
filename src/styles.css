@@ -2014,3 +2014,13 @@ body::before {
   .game-side { transition: background-color .15s, box-shadow .15s; }
   .game-side:hover { background: color-mix(in srgb, var(--tc, #fff) 14%, transparent); box-shadow: inset 3px 0 0 var(--tc, transparent); }
 }
+
+/* Week labels under the odds slider */
+.odds-range { margin-bottom: 2px; }
+.odds-ticks { position: relative; height: 22px; margin: 0 0 12px; }
+.odds-tick { position: absolute; top: 0; transform: translateX(-50%); padding: 2px 3px; border: 0; background: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; line-height: 1.2; }
+.odds-tick::before { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 4px; background: var(--border-strong, var(--border)); }
+.odds-tick:hover { color: var(--text); }
+.odds-tick.po { font-weight: 650; }
+.odds-tick.on { color: var(--accent); font-weight: 700; }
+@media (max-width: 640px) { .odds-tick.minor:not(.on) { font-size: 0; } }
