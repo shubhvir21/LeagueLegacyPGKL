@@ -2024,3 +2024,8 @@ body::before {
 .odds-tick.po { font-weight: 650; }
 .odds-tick.on { color: var(--accent); font-weight: 700; }
 @media (max-width: 640px) { .odds-tick.minor:not(.on) { font-size: 0; } }
+
+/* Card header: the title block shrinks instead of pushing the control (year select etc.) onto its own line,
+   so the control stays put however long the subtitle gets. */
+.card-head > div:first-child { flex: 1 1 0; min-width: 0; }
+.card-head > :not(:first-child) { flex: none; }
