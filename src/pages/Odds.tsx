@@ -9,7 +9,7 @@ import { fmt, record } from '../lib/stats'
 import { Avatar, Card, MemberLink, Stat, Table, Tabs, type Col } from '../components/ui'
 import { teamColor } from '../lib/colors'
 
-const METRICS = { Playoffs: 'playoff', Bye: 'bye', Title: 'title' } as const
+const METRICS = { Playoffs: 'playoff', Bye: 'bye', Title: 'title', 'Toilet Bowl': 'last' } as const
 type Metric = keyof typeof METRICS
 const pctOr = (x: number | null | undefined) => (x == null ? '—' : p(x))
 const p = (x: number) => (x >= 0.9995 ? '100%' : x > 0 && x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(1)}%`)
@@ -73,7 +73,7 @@ export function OddsSection() {
   const lg = useLeague()
   const years = lg.seasons.map((s) => s.year)
   const [year, setYear] = useState(years[0])
-  const [metric, setMetric] = useState<Metric>('Playoffs')
+  const [metricSel, setMetric] = useState<Metric | null>(null)
   const season = lg.seasons.find((s) => s.year === year)!
   const [weekSel, setWeekSel] = useState<number | null>(null)
   // While dragging, show the cached per-week runs (instant); the full 10k run happens on release.
@@ -86,6 +86,22 @@ export function OddsSection() {
   if (!run) return <Card title="Simulation"><p className="muted">Simulating the season…</p></Card>
 
   const P = season.playoffTeams
+  // Regular season over: seeds are set, so the race is for the title, the toilet bowl and final place.
+  const post = run.afterWeek >= season.playoffStart - 1 && run.teams.every((t) => t.places)
+  const tabs = (Object.keys(METRICS) as Metric[]).filter((m) => !post || m === 'Title' || m === 'Toilet Bowl')
+  const metric: Metric = metricSel && tabs.includes(metricSel) ? metricSel : tabs.includes('Title') && post ? 'Title' : 'Playoffs'
+  const regRank = Object.fromEntries(season.teamSeasons.map((t) => [t.memberId, t.regRank]))
+  const bar = (x: number, cls: string) => <span style={{ whiteSpace: 'nowrap' }}><b className={cls}>{p(x)}</b><span className="odds-bar" style={{ width: Math.round(x * 48) }} /></span>
+  const postCols: Col<TeamOdds>[] = [
+    { key: 'm', label: 'Team', render: (t) => <MemberLink id={t.memberId} /> },
+    { key: 'sd', label: 'Seed', render: (t) => regRank[t.memberId] ?? '—', sort: (t) => -(regRank[t.memberId] ?? 99), align: 'right' },
+    { key: 'r', label: 'Record', render: (t) => record(t.wins, t.losses), sort: (t) => t.wins - t.losses / 100, align: 'right' },
+    { key: 'rt', label: 'Next Wk', render: (t) => <b>{fmt(t.rating, 1)}</b>, sort: (t) => t.rating, align: 'right', tip: T.rating },
+    { key: 'f', label: 'Final', render: (t) => p(t.final), sort: (t) => t.final, align: 'right' },
+    { key: 't', label: 'Title', render: (t) => bar(t.title, 'pos'), sort: (t) => t.title, align: 'right' },
+    { key: 'l', label: 'Toilet Bowl', tip: 'Odds of losing the toilet bowl (finishing last)', render: (t) => bar(t.last, 'neg'), sort: (t) => t.last, align: 'right' },
+    { key: 'xp', label: 'Avg Finish', tip: 'Expected final place', render: (t) => fmt(expPlace(t), 1), sort: (t) => -expPlace(t), align: 'right' },
+  ]
   const hasSplit = run.teams.some((t) => t.ifSplit != null)
   const cols: Col<TeamOdds>[] = [
     { key: 'm', label: 'Team', render: (t) => <MemberLink id={t.memberId} /> },
@@ -124,7 +140,7 @@ export function OddsSection() {
     <>
       <Card
         title="Simulation"
-        sub={`${busy ? 'Refining… ' : ''}${run.sims.toLocaleString()} simulated seasons as of ${week === 0 ? 'the preseason' : `week ${week}`}${run.partial ? ` plus week ${run.nextWeek}: games played so far and Vegas player props for the rest` : ''}${run.frozenAt ? ` (as published ${new Date(run.frozenAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. Top ${P} make the playoffs${P === 6 ? ', top 2 get byes' : ''}. Drag to rewind the odds to any week.`}
+        sub={`${busy ? 'Refining… ' : ''}${run.sims.toLocaleString()} simulated seasons ${asOf(week, season.playoffStart - 1)}${run.partial ? ` plus week ${run.nextWeek}: games played so far and Vegas player props for the rest` : ''}${run.frozenAt ? ` (as published ${new Date(run.frozenAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. ${post ? 'Playoff games already played count as played; the rest are simulated, including placement games and the toilet bowl.' : `Top ${P} make the playoffs${P === 6 ? ', top 2 get byes' : ''}.`} Drag to rewind the odds to any week.`}
         right={
           <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setWeekSel(null) }}>
             {years.map((y) => <option key={y}>{y}</option>)}
@@ -134,22 +150,24 @@ export function OddsSection() {
         <input type="range" min={0} max={last} value={week} className="odds-range" disabled={!history}
           onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onKeyUp={() => setDragging(false)} onBlur={() => setDragging(false)}
           onChange={(e) => setWeekSel(Number(e.target.value))} />
-        <Table rows={run.teams} cols={cols} initialSort="po" rowKey={(t) => t.memberId} />
+        {post
+          ? <Table key="post" rows={run.teams} cols={postCols} initialSort="t" rowKey={(t) => t.memberId} />
+          : <Table key="pre" rows={run.teams} cols={cols} initialSort="po" rowKey={(t) => t.memberId} />}
       </Card>
 
-      <Card title="Odds Over Time" sub="Re-simulated after every week" right={<Tabs tabs={Object.keys(METRICS) as Metric[]} value={metric} onChange={setMetric} />}>
-        {history ? <OddsChart history={history} metric={metric} marker={dragging ? null : week} /> : <p className="muted">Simulating every week…</p>}
+      <Card title="Odds Over Time" sub="Re-simulated after every week" right={<Tabs tabs={tabs} value={metric} onChange={setMetric} />}>
+        {history ? <OddsChart history={history} metric={metric} marker={dragging ? null : week} lastReg={season.playoffStart - 1} /> : <p className="muted">Simulating every week…</p>}
       </Card>
 
-      <Card title="Seed Distribution" sub="Chance of finishing the regular season in each spot">
+      <Card title={post ? 'Finish Distribution' : 'Seed Distribution'} sub={post ? 'Chance of finishing the season in each place once the playoffs, placement games and toilet bowl are played' : 'Chance of finishing the regular season in each spot'}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Team</th>{run.teams.map((_, k) => <th key={k} className="center">{k + 1}</th>)}</tr></thead>
+            <thead><tr><th>Team</th>{run.teams.map((_, k) => <th key={k} className="center">{post ? `${k + 1}${['st', 'nd', 'rd'][k] ?? 'th'}` : k + 1}</th>)}</tr></thead>
             <tbody>
-              {[...run.teams].sort((a, b) => b.projWins - a.projWins).map((t) => (
+              {[...run.teams].sort(post ? (a, b) => expPlace(a) - expPlace(b) : (a, b) => b.projWins - a.projWins).map((t) => (
                 <tr key={t.memberId}>
                   <td><MemberLink id={t.memberId} /></td>
-                  {t.seeds.map((x, k) => (
+                  {(post ? t.places! : t.seeds).map((x, k) => (
                     <td key={k} className="center" style={{ ...heat(x), borderRight: k === P - 1 ? '2px solid var(--border-strong)' : undefined }}>
                       {x >= 0.005 ? Math.round(x * 100) : ''}
                     </td>
@@ -165,14 +183,14 @@ export function OddsSection() {
 }
 
 // Memoized so dragging the week slider doesn't redraw the chart; the marker moves on release.
-const OddsChart = memo(function OddsChart({ history, metric, marker }: { history: OddsRun[]; metric: Metric; marker: number | null }) {
+const OddsChart = memo(function OddsChart({ history, metric, marker, lastReg }: { history: OddsRun[]; metric: Metric; marker: number | null; lastReg: number }) {
   const lg = useLeague()
   const last = history[history.length - 1]
   const ids = last ? [...last.teams].sort((a, b) => b[METRICS[metric]] - a[METRICS[metric]]).map((t) => t.memberId) : []
   const chart = useMemo(() => history.map((h) => ({
-    week: h.afterWeek === 0 ? 'Pre' : `W${h.afterWeek}`,
+    week: weekLabel(h.afterWeek, lastReg),
     ...Object.fromEntries(h.teams.map((t) => [t.memberId, +(t[METRICS[metric]] * 100).toFixed(1)])),
-  })), [history, metric])
+  })), [history, metric, lastReg])
   return (
     <ResponsiveContainer width="100%" height={340}>
       <LineChart data={chart}>
@@ -368,3 +386,11 @@ export function ScenariosSection() {
     </Card>
   )
 }
+
+const expPlace = (t: TeamOdds) => (t.places ?? []).reduce((a, x, k) => a + x * (k + 1), 0)
+
+// Playoff weeks (6-team bracket: three rounds) are named by round.
+const ROUNDS = ['Round 1', 'Semis', 'Final']
+const weekLabel = (w: number, lastReg: number) => (w === 0 ? 'Pre' : w <= lastReg ? `W${w}` : ROUNDS[w - lastReg - 1] ?? `W${w}`)
+const asOf = (w: number, lastReg: number) =>
+  w === 0 ? 'before the season' : w < lastReg ? `as of week ${w}` : w === lastReg ? `as of week ${w}, the end of the regular season` : `after the ${['first round', 'semifinals', 'final'][w - lastReg - 1] ?? 'playoffs'}`

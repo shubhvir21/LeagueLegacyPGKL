@@ -22,6 +22,7 @@ export interface TeamOdds {
   title: number
   last: number // lose the toilet bowl (losers bracket, lower score advances)
   seeds: number[] // probability of each seed, index 0 = 1 seed
+  places?: number[] // probability of each final place after the playoffs, index 0 = champion
   ifWin: number | null // playoff odds if they go 2–0 next week (win, with the median game when the league has one)
   ifSplit?: number | null // 1–1 next week, either way round (median leagues only)
   ifMatchupOnly?: number | null // won the head-to-head, missed the median (median leagues only)
@@ -151,6 +152,8 @@ export interface Ctx {
   scores: Record<string, number[]> // regular-season week -> points, index week-1
   pairings: Record<number, [string, string][]> // regular-season week -> games
   lastReg: number
+  lastPo?: number // last playoff week
+  poPairs?: Record<number, [string, string][]> // playoff week -> bracket games actually played
   median: boolean
   priorMean: number
   priorSd: number
@@ -169,6 +172,15 @@ function context(lg: League, year: number): Ctx | null {
     scores[g.a][g.week - 1] = g.aPts
     scores[g.b][g.week - 1] = g.bPts
   }
+  // Playoff weeks already played: real scores and the real bracket pairings.
+  const poPairs: Record<number, [string, string][]> = {}
+  for (const g of lg.games) {
+    if (g.season !== year || g.week <= lastReg) continue
+    if (scores[g.a]) scores[g.a][g.week - 1] = g.aPts
+    if (scores[g.b]) scores[g.b][g.week - 1] = g.bPts
+    if (g.bracket) (poPairs[g.week] ??= []).push([g.a, g.b])
+  }
+  const lastPo = lastReg + (season.playoffTeams === 6 ? 3 : Math.ceil(Math.log2(Math.max(2, season.playoffTeams))))
   for (const g of lg.schedule) {
     if (g.season !== year || g.playoff || g.week > lastReg) continue
     if (!pairings[g.week]?.some(([a, b]) => a === g.a && b === g.b)) (pairings[g.week] ??= []).push([g.a, g.b])
@@ -179,12 +191,17 @@ function context(lg: League, year: number): Ctx | null {
   const all = lg.games.filter((g) => !g.playoff).flatMap((g) => [g.aPts, g.bPts]).filter((p) => p > 0)
   const priorMean = all.reduce((a, b) => a + b, 0) / (all.length || 1) || 110
   const priorSd = Math.sqrt(all.reduce((a, p) => a + (p - priorMean) ** 2, 0) / (all.length || 1)) || 25
-  return { season, ids, scores, pairings, lastReg, median, priorMean, priorSd }
+  return { season, ids, scores, pairings, lastReg, lastPo, poPairs, median, priorMean, priorSd }
 }
 
-function weeksScored(c: Ctx) {
+/** Weeks fully scored; with playoffs, counts playoff weeks too (once the regular season is done). */
+function weeksScored(c: Ctx, playoffs = false) {
   let w = 0
-  for (let k = 1; k <= c.lastReg; k++) if (c.ids.every((id) => c.scores[id][k - 1] != null)) w = k
+  for (let k = 1; k <= (playoffs ? c.lastPo ?? c.lastReg : c.lastReg); k++) {
+    // A playoff week counts once its bracket games are in: teams already out may not play.
+    const done = k > c.lastReg ? !!c.poPairs?.[k]?.length && w === k - 1 : c.ids.every((id) => c.scores[id][k - 1] != null)
+    if (done) w = k
+  }
   return w
 }
 
@@ -193,13 +210,14 @@ export interface SimOpts { plan?: Plan | null; weight?: number | null; model?: O
 export interface SimRecord { games: { week: number; a: number; b: number }[]; winners: Uint8Array; made: Uint8Array; bye: Uint8Array; seed: Uint8Array; remW: Uint8Array; nextW: Uint8Array; nextM: Uint8Array; finalW: Uint8Array; weekW: Uint8Array; weeks: number }
 export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, opts: SimOpts = {}): OddsRun {
   const model = opts.model ?? DEFAULT_MODEL
-  const { ids, scores, pairings, lastReg, median, season } = c
+  const { ids, scores, pairings, lastReg, median, season, poPairs } = c
+  const regWeek = Math.min(afterWeek, lastReg) // regular-season weeks played
   const n = ids.length
   const idx = Object.fromEntries(ids.map((id, i) => [id, i]))
   const baseW = new Float64Array(n), baseL = new Float64Array(n), basePf = new Float64Array(n)
   const mu = new Float64Array(n), muSd = new Float64Array(n), sd = new Float64Array(n)
 
-  for (let w = 1; w <= afterWeek; w++) {
+  for (let w = 1; w <= regWeek; w++) {
     const wk = ids.map((id) => scores[id][w - 1] ?? 0)
     for (const [a, b] of pairings[w] ?? []) {
       const x = wk[idx[a]], y = wk[idx[b]]
@@ -212,7 +230,7 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
     wk.forEach((p, i) => (basePf[i] += p))
   }
   ids.forEach((id, i) => {
-    const xs = scores[id].slice(0, afterWeek).map((p, w) => ({ p, wt: 0.5 ** ((afterWeek - 1 - w) / HALF_LIFE) })).filter((x) => x.p != null)
+    const xs = scores[id].slice(0, regWeek).map((p, w) => ({ p, wt: 0.5 ** ((regWeek - 1 - w) / HALF_LIFE) })).filter((x) => x.p != null)
     const k = xs.length
     const sw = xs.reduce((a, x) => a + x.wt, 0)
     const kEff = sw ** 2 / (xs.reduce((a, x) => a + x.wt ** 2, 0) || 1) // effective sample size after decay
@@ -265,6 +283,26 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
   const P = season.playoffTeams, byes = P === 6 ? 2 : 0
   const acc = { wins: new Float64Array(n), po: new Float64Array(n), bye: new Float64Array(n), fin: new Float64Array(n), title: new Float64Array(n), last: new Float64Array(n) }
   const seeds = ids.map(() => new Float64Array(n))
+  const places = ids.map(() => new Float64Array(n))
+  const addPlace = (t: number | undefined, k: number) => { if (t != null && places[t] && k >= 0 && k < n) places[t][k]++ }
+  // Once the regular season is over, playoff weeks that have been played use their real scores.
+  const real = (i: number, w: number) => (w > lastReg && w <= afterWeek ? scores[ids[i]][w - 1] : undefined)
+  // Pairs for a round: the real bracket games once that week is played, else best seed vs worst.
+  const pairUp = (list: number[], w: number): [number, number][] => {
+    const got = w <= afterWeek ? poPairs?.[w] : undefined
+    if (got) {
+      const out: [number, number][] = []
+      for (const [a, b] of got) if (list.includes(idx[a]) && list.includes(idx[b])) out.push([idx[a], idx[b]])
+      if (out.length === Math.floor(list.length / 2)) return out
+    }
+    return Array.from({ length: Math.floor(list.length / 2) }, (_, k) => [list[k], list[list.length - 1 - k]])
+  }
+  // Teams knocked out in the same round play for places the next week (two of them: higher score
+  // takes the better place; otherwise by seed). Returns them best first.
+  const placeGame = (out: number[], w: number, order: number[]) => {
+    if (out.length === 2) { const [a, b] = out; return play(a, w) >= play(b, w) ? [a, b] : [b, a] }
+    return out.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  }
   const per = median ? 2 : 1
   const nxN = ids.map(() => new Float64Array(3)), nxPo = ids.map(() => new Float64Array(3))
   // Median leagues: 0 lose both, 1 beat the median only, 2 won the matchup only, 3 win both.
@@ -284,6 +322,8 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
   const nextMatch = new Int8Array(n) // won next week's head-to-head
   const newWeek = () => { for (let k = 0; k < nflN; k++) zN[k] = gauss(r) }
   const play = (i: number, w: number) => {
+    const got = real(i, w)
+    if (got != null) return got
     const k = slot(i, w > lastWeek ? lastWeek : w)
     if (!has[k]) return mu[i] + str[i] + sd[i] * gauss(r)
     const sdv = sSd[k], nf = sNfl[k]
@@ -323,38 +363,52 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
     // whoever 'wins' the last round finishes last.
     let tb = order.slice(P), tr = season.playoffStart
     if (tb.length) {
+      let nextPlace = P // 0-based: the best place still open to toilet-bowl teams
       while (tb.length > 1) {
         newWeek()
-        const adv: number[] = []
-        for (let k = 0; k < Math.floor(tb.length / 2); k++) { const a = tb[k], b = tb[tb.length - 1 - k]; adv.push(play(a, tr) < play(b, tr) ? a : b) }
-        if (tb.length % 2) adv.push(tb[Math.floor(tb.length / 2)])
+        const adv: number[] = [], out: number[] = []
+        const pairs = pairUp(tb, tr)
+        for (const [a, b] of pairs) {
+          const lo = play(a, tr) < play(b, tr) ? a : b
+          adv.push(lo); out.push(lo === a ? b : a)
+        }
+        if (tb.length % 2) adv.push(...tb.filter((t) => !pairs.some(([a, b]) => a === t || b === t)))
+        // Escaping the toilet bowl earlier is better: the first round's escapees take the top places.
+        for (const t of placeGame(out, tr + 1, order)) addPlace(t, nextPlace++)
         tb = adv.sort((a, b) => order.indexOf(a) - order.indexOf(b))
         tr++
       }
       acc.last[tb[0]]++
+      addPlace(tb[0], n - 1)
     }
     // Bracket: higher seed plays lowest remaining seed each round.
     let round = season.playoffStart
     newWeek()
     const game = (a: number, b: number) => (play(a, round) >= play(b, round) ? a : b)
     let alive = field
+    let worst = P - 1 // 0-based: the worst place still open to playoff teams
+    const knockOut = (out: number[]) => { for (const t of placeGame(out, round + 1, order).reverse()) addPlace(t, worst--) }
     if (byes) {
       const rest = alive.slice(byes)
       const adv: number[] = []
-      for (let k = 0; k < rest.length / 2; k++) adv.push(game(rest[k], rest[rest.length - 1 - k]))
+      for (const [a, b] of pairUp(rest, round)) adv.push(game(a, b))
+      knockOut(rest.filter((t) => !adv.includes(t)))
       alive = [...alive.slice(0, byes), ...adv.sort((a, b) => field.indexOf(a) - field.indexOf(b))]
       round++
       newWeek()
     }
     while (alive.length > 2) {
       const adv: number[] = []
-      for (let k = 0; k < alive.length / 2; k++) adv.push(game(alive[k], alive[alive.length - 1 - k]))
+      for (const [a, b] of pairUp(alive, round)) adv.push(game(a, b))
+      knockOut(alive.filter((t) => !adv.includes(t)))
       alive = adv.sort((a, b) => field.indexOf(a) - field.indexOf(b))
       round++
       newWeek()
     }
     acc.fin[alive[0]]++; acc.fin[alive[1]]++
-    acc.title[game(alive[0], alive[1])]++
+    const champ = game(alive[0], alive[1])
+    acc.title[champ]++
+    addPlace(champ, 0); addPlace(champ === alive[0] ? alive[1] : alive[0], 1)
   }
 
   const teams: TeamOdds[] = ids.map((id, i) => ({
@@ -363,6 +417,7 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
     projWins: acc.wins[i] / sims, playoff: acc.po[i] / sims, bye: acc.bye[i] / sims,
     final: acc.fin[i] / sims, title: acc.title[i] / sims, last: acc.last[i] / sims,
     seeds: Array.from(seeds[i], (x) => x / sims),
+    places: Array.from(places[i], (x) => x / sims),
     ifWin: nextWeek && nxN[i][per] ? nxPo[i][per] / nxN[i][per] : null,
     ifSplit: nextWeek && median && nxN[i][1] ? nxPo[i][1] / nxN[i][1] : null,
     ifMatchupOnly: nextWeek && median && nx4N[i][2] ? nx4Po[i][2] / nx4N[i][2] : null,
@@ -388,14 +443,15 @@ const optsAt = (lg: League, year: number, w: number, model = modelOf(lg), weight
 const frozenOf = (lg: League, year: number, w: number, c: Ctx, split = false): OddsRun | undefined => {
   const f = lg.raw.frozen?.[`${year}|${w}`]
   const needSplit = split && !!f?.nextWeek && c.median && f.teams.every((t) => t.ifMatchupOnly === undefined)
-  if (!f || (f.toiletLast && !needSplit)) return f
+  const needPlaces = !!f && !f.teams[0]?.places
+  if (!f || (f.toiletLast && !needSplit && !needPlaces)) return f
   // Older snapshots: next-week odds were head-to-head only (no 2–0 / 1–1 / 0–2), and 'last' meant standings-last.
   const fresh = Object.fromEntries(simulate(c, w, 10000, year * 100 + w, optsAt(lg, year, w)).teams.map((t) => [t.memberId, t]))
   return {
     ...f, toiletLast: true,
     teams: f.teams.map((t) => {
       const x = fresh[t.memberId]
-      return { ...t, last: f.toiletLast ? t.last : x?.last ?? t.last, ...(needSplit && x ? { ifWin: x.ifWin, ifSplit: x.ifSplit, ifMatchupOnly: x.ifMatchupOnly, ifMedianOnly: x.ifMedianOnly, ifLoss: x.ifLoss } : {}) }
+      return { ...t, places: t.places ?? x?.places, last: f.toiletLast ? t.last : x?.last ?? t.last, ...(needSplit && x ? { ifWin: x.ifWin, ifSplit: x.ifSplit, ifMatchupOnly: x.ifMatchupOnly, ifMedianOnly: x.ifMedianOnly, ifLoss: x.ifLoss } : {}) }
     }),
   }
 }
@@ -407,7 +463,7 @@ export function playoffOdds(lg: League, year: number, afterWeek?: number, sims =
   return memo(lg, `odds|${year}|${afterWeek}|${sims}|${live}|${partial ? JSON.stringify(partial) : ''}`, () => {
     const c = context(lg, year)
     if (!c) return null
-    const w = Math.min(afterWeek ?? weeksScored(c), weeksScored(c))
+    const w = Math.min(afterWeek ?? weeksScored(c, true), weeksScored(c, true))
     if (!live && !partial) { const f = frozenOf(lg, year, w, c, true); if (f) return f }
     return simulate(c, w, sims, year * 100 + w, { ...optsAt(lg, year, w), partial })
   })
@@ -418,7 +474,7 @@ export function oddsHistory(lg: League, year: number, sims = 1500): OddsRun[] {
   return memo(lg, `hist|${year}|${sims}`, () => {
     const c = context(lg, year)
     if (!c) return []
-    return Array.from({ length: weeksScored(c) + 1 }, (_, w) => frozenOf(lg, year, w, c) ?? simulate(c, w, sims, year * 1000 + w, optsAt(lg, year, w)))
+    return Array.from({ length: weeksScored(c, true) + 1 }, (_, w) => frozenOf(lg, year, w, c) ?? simulate(c, w, sims, year * 1000 + w, optsAt(lg, year, w)))
   })
 }
 
@@ -428,7 +484,7 @@ export function freezeOdds(lg: League, year: number): number | null {
   const raw = lg.raw.seasons.find((s) => Number(s.league.season) === year)
   const c = context(lg, year)
   if (!raw || !c || raw.league.status === 'complete') return null
-  const w = weeksScored(c)
+  const w = weeksScored(c, true)
   const next = raw.matchups[w] ?? [] // week w+1
   if (next.some((m) => Object.values(m.players_points ?? {}).some((p) => p !== 0))) return null
   const run = playoffOdds(lg, year, w, 10000, true)
