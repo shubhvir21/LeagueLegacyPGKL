@@ -1,5 +1,4 @@
 // Site-wide motion, wired once in the Layout:
-//   · spotlight  — cards glow softly under the mouse
 //   · reveal     — cards below the fold rise in as they scroll into view
 //   · tickers    — big numbers count up the first time they're seen
 //   · transitions — route changes crossfade, and a tapped avatar or matchup card flies into the next page's header
@@ -10,7 +9,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const GLOW = '.card, .stat, .rb-entry, .game, .cat-card, .lm-board'
 const REVEAL = '.card, .stat, .rb-entry, .cat-card, .story-strip, .home-result, .preview'
 const TICK = '.stat-value, .rb-holder-value, .legacy-score, .vs-score, .tape-num, .home-countdown-num, .elo-big, [data-tick]'
 
@@ -49,20 +47,6 @@ function tick(el: Element) {
 export function useEffects() {
   const loc = useLocation()
   const nav = useNavigate()
-
-  // Spotlight: track the pointer inside whichever card it's over.
-  useEffect(() => {
-    if (reduced() || !window.matchMedia('(hover: hover)').matches) return
-    const move = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest?.(GLOW) as HTMLElement | null
-      if (!el) return
-      const r = el.getBoundingClientRect()
-      el.style.setProperty('--mx', `${e.clientX - r.left}px`)
-      el.style.setProperty('--my', `${e.clientY - r.top}px`)
-    }
-    document.addEventListener('pointermove', move, { passive: true })
-    return () => document.removeEventListener('pointermove', move)
-  }, [])
 
   // Reveal and tickers: watch every card and number the page renders, including ones added later.
   useEffect(() => {

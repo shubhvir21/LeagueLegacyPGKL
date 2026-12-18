@@ -1841,14 +1841,7 @@ body::before {
 }
 .card { background-image: linear-gradient(180deg, rgba(255, 255, 255, .03), transparent 40%); }
 .card .card, .card .stat { -webkit-backdrop-filter: none; backdrop-filter: none; }
-/* Spotlight: a soft glow follows the mouse, and the border catches the light. */
-.card::after, .stat::after, .rb-entry::after, .game::after, .cat-card::after, .lm-board::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(126, 201, 163, .07), transparent 45%);
-}
-.game { position: relative; }
 @media (hover: hover) {
-  .card:hover::after, .stat:hover::after, .rb-entry:hover::after, .game:hover::after, .cat-card:hover::after, .lm-board:hover::after { opacity: 1; }
   .card:hover, .stat:hover, .rb-entry:hover, .cat-card:hover { border-color: rgba(255, 255, 255, .12); }
 }
 
