@@ -47,22 +47,30 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
     window.addEventListener('keydown', key)
     return () => { document.body.classList.remove('no-scroll'); window.removeEventListener('keydown', key) }
   }, [onClose])
+  // One loop drives everything: it advances the frame while playing and ticks `now` every frame,
+  // so row positions can glide toward their slot in step with the bars (no CSS timers to drift).
+  const [now, setNow] = useState(() => performance.now())
+  const playRef = useRef(playing), speedRef = useRef(speed)
+  playRef.current = playing
+  speedRef.current = speed
   useEffect(() => {
-    if (!playing) return
     let raf = 0, last = performance.now()
-    const step = (now: number) => {
-      const dt = (now - last) / 1000
-      last = now
-      setF((x) => {
-        const nx = Math.min(N - 1, x + dt * SPEEDS[speed].fps)
-        if (nx >= N - 1) setPlaying(false)
-        return nx
-      })
+    const step = (t: number) => {
+      const dt = Math.min(0.1, (t - last) / 1000)
+      last = t
+      if (playRef.current) {
+        setF((x) => {
+          const nx = Math.min(N - 1, x + dt * SPEEDS[speedRef.current].fps)
+          if (nx >= N - 1) setPlaying(false)
+          return nx
+        })
+      }
+      setNow(t)
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed, N])
+  }, [N])
 
   // Where each manager is at frame f (interpolated between weeks), or nothing if they haven't started.
   const at = (xs: readonly (readonly [number, number])[]) => {
@@ -80,6 +88,17 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
   const leader = bars[0]
   const avatar = (fid: string) => lg.memberById[fid]?.avatar
   const rowH = mobile ? 34 : 44
+  // Each row eases toward its current slot; swaps start the instant two ratings cross.
+  const ys = useRef<Record<string, number>>({})
+  const lastNow = useRef(now)
+  const dtR = Math.max(0, Math.min(0.1, (now - lastNow.current) / 1000))
+  lastNow.current = now
+  const ease = 1 - Math.exp(-dtR * 14)
+  for (const sr of series) {
+    const target = (rank.get(sr.key) ?? series.length) * rowH
+    const prev = ys.current[sr.key]
+    ys.current[sr.key] = prev == null || Math.abs(target - prev) < 0.5 ? target : prev + (target - prev) * ease
+  }
   // Bars start just under the lowest rating of the whole race, so differences stay visible.
   const base = lo - 100
   // Leave room after the bar for the avatar and rating.
@@ -104,7 +123,7 @@ export function EloRace({ lines, onClose }: { lines: RaceLine[]; onClose: () => 
             // Short bars can't fit the name: it moves outside, after the rating.
             const outside = !b || (b.v - base) / (hi - base) < (mobile ? 0.42 : 0.24)
             return (
-              <div key={sr.key} className={`race-bar-row ${b ? '' : 'waiting'}`} style={{ transform: `translateY(${(i ?? series.length) * rowH}px)`, height: rowH }}>
+              <div key={sr.key} className={`race-bar-row ${b ? '' : 'waiting'}`} style={{ transform: `translateY(${ys.current[sr.key]}px)`, height: rowH }}>
                 <span className="race-rank">{i == null ? '' : i + 1}</span>
                 <div className="race-bar-track">
                   <div className="race-bar" style={{ width: b ? width(b.v) : '0%', background: `linear-gradient(90deg, ${sr.color}cc, ${sr.color})`, boxShadow: i === 0 ? `0 0 18px ${sr.color}66` : undefined }}>

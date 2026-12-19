@@ -1972,11 +1972,11 @@ body::before {
 
 /* Elo race as bars */
 .race-bars { position: relative; margin: 4px 0; }
-.race-bar-row { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .3s; }
+.race-bar-row { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; transition: opacity .3s; will-change: transform; }
 .race-bar-row.waiting { opacity: 0; }
 .race-rank { width: 22px; flex: none; text-align: right; font-weight: 750; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .race-bar-track { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 76%; }
-.race-bar { height: 100%; min-width: 0; border-radius: 6px 10px 10px 6px; display: flex; align-items: center; padding: 0 10px; overflow: hidden; transition: width .2s linear; }
+.race-bar { height: 100%; min-width: 0; border-radius: 6px 10px 10px 6px; display: flex; align-items: center; padding: 0 10px; overflow: hidden; }
 .race-bar-name { font-size: 13px; font-weight: 700; color: #0b0c10; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .race-bar-tip { flex: none; display: flex; align-items: center; gap: 7px; }
 .race-bar-tip img, .race-bar-tip i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 700; background: var(--panel-3); }
