@@ -2032,7 +2032,7 @@ body::before {
 
 /* Futures */
 .futures-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-@media (max-width: 860px) { .futures-boards { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .futures-boards { grid-template-columns: 1fr; } }
 .futures-boards .card { margin: 0; }
 .futures-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .futures-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px 58px 40px; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; }
@@ -2054,3 +2054,5 @@ body::before {
 .futures-how { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 640px) { .futures-list li { grid-template-columns: 16px minmax(0, 1fr) 60px 40px; } .futures-bar { display: none; } }
+.futures-section { font-size: 15px; margin: 8px 0 10px; }
+.futures-rings { font-size: 11px; letter-spacing: -2px; margin-left: 2px; flex: none; }

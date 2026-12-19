@@ -16,6 +16,7 @@
 import type { League } from './stats'
 import { franchiseElo } from './elo'
 import { playersOf } from './players'
+import { playoffOdds } from './odds'
 
 const WEEKS = 14
 const GAME_SD = 24
@@ -31,13 +32,16 @@ export interface FutureTeam {
   parts: Record<number, { skill: number; keepers: number; picks: number; total: number }> // season -> ppg parts
   title: Record<number, number> // season -> probability
 }
-export interface Futures { base: number; years: number[]; teams: FutureTeam[] }
+export interface RaceTeam { memberId: string; titles: number; p: number }
+export interface TitleRace { target: number; teams: RaceTeam[]; medianYear: number | null }
+export interface Futures { base: number; years: number[]; teams: FutureTeam[]; races: TitleRace[] }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
 export function futures(lg: League, sims = 20000): Futures | null {
-  const cur = lg.seasons[0]
-  const raw = lg.raw.seasons.find((s) => Number(s.league.season) === cur?.year)
+  // The board moves on once a draft is done: after the 2027 draft it shows 2028 and 2029.
+  const raw = [...lg.raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)
+  const cur = lg.seasons.find((s) => s.year === Number(raw?.league.season))
   if (!cur || !raw) return null
   const base = cur.year
   const years = [base + 1, base + 2]
@@ -62,7 +66,8 @@ export function futures(lg: League, sims = 20000): Futures | null {
       for (const x of list) rate[`${x.id}|${s.year}`] = x.ppg - repl
     }
   }
-  const seasonValue = (pid: string, y: number) => (rate[`${pid}|${y}`] ?? 0) * WEEKS
+  // Right after a draft the new season has no games yet: fall back to last season's rate.
+  const seasonValue = (pid: string, y: number) => (rate[`${pid}|${y}`] ?? (y === base ? rate[`${pid}|${y - 1}`] : undefined) ?? 0) * WEEKS
   // What a non-keeper pick in each round usually returns (completed seasons).
   const doneYears = new Set(lg.seasons.filter((s) => s.complete).map((s) => s.year))
   const byRound: Record<number, number[]> = {}
@@ -154,7 +159,7 @@ export function futures(lg: League, sims = 20000): Futures | null {
     const wins = simulateTitles(teams.map((t) => t.parts[y].total), cur.playoffTeams, sims, k === 0 ? 7 : 8.5, y)
     teams.forEach((t, i) => (t.title[y] = wins[i]))
   })
-  return { base, years, teams }
+  return { base, years, teams, races: titleRaces(lg, teams, years, cur.playoffTeams, sims) }
 }
 
 function rng(seed: number) {
@@ -204,4 +209,46 @@ export function american(p: number): string {
   const step = v >= 2000 ? 100 : v >= 1000 ? 50 : v >= 300 ? 10 : 5
   const r = Math.max(100, Math.round(v / step) * step)
   return p >= 0.5 ? `-${r}` : `+${r.toLocaleString()}`
+}
+
+/** Race to N titles: championships so far, this season's title odds if it is still going, then
+ *  the projected seasons; beyond the two projected years strength fades toward even. Seasons are
+ *  drawn independently from each year's title odds. */
+function titleRaces(lg: League, teams: FutureTeam[], years: number[], playoffTeams: number, sims: number): TitleRace[] {
+  const ids = teams.map((t) => t.memberId)
+  const titles = ids.map((id) => lg.seasons.filter((s) => s.complete).filter((s) => s.teamSeasons.some((t) => t.memberId === id && t.finalRank === 1)).length)
+  const live = lg.seasons[0] && !lg.seasons[0].complete ? lg.seasons[0] : null
+  const liveOdds = live ? playoffOdds(lg, live.year) : null
+  const now = live ? ids.map((id) => liveOdds?.teams.find((t) => t.memberId === id)?.title ?? 0) : null
+  const startYear = live ? live.year : years[0] - 1
+  const HORIZON = 40
+  const dist: number[][] = []
+  const last = years[years.length - 1]
+  for (let k = 0; k < 6; k++) {
+    const y = years[0] + k
+    if (k < years.length) dist.push(teams.map((t) => t.title[y]))
+    else dist.push(simulateTitles(teams.map((t) => t.parts[last].total * 0.7 ** (k - years.length + 1)), playoffTeams, 6000, 9, y))
+  }
+  const r = rng(77)
+  const draw = (p: number[]) => { let u = r(), i = 0; for (; i < p.length - 1; i++) { u -= p[i]; if (u < 0) break } return i }
+  return [3, 5].map((target) => {
+    const first = new Float64Array(ids.length), when: number[] = []
+    for (let s = 0; s < sims; s++) {
+      const c = titles.slice()
+      let winner = c.findIndex((x) => x >= target), year = startYear
+      if (winner < 0 && now && now.some((x) => x > 0)) { const w = draw(now); if (++c[w] >= target) winner = w }
+      for (let k = 0; winner < 0 && k < HORIZON; k++) {
+        year = years[0] + k
+        const w = draw(dist[Math.min(k, dist.length - 1)])
+        if (++c[w] >= target) winner = w
+      }
+      if (winner >= 0) { first[winner]++; when.push(year) }
+    }
+    when.sort((a, b) => a - b)
+    return {
+      target,
+      teams: ids.map((id, i) => ({ memberId: id, titles: titles[i], p: first[i] / sims })).sort((a, b) => b.p - a.p),
+      medianYear: when.length ? when[Math.floor(when.length / 2)] : null,
+    }
+  })
 }
