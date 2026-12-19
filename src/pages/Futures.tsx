@@ -13,6 +13,7 @@ export default function Futures() {
   const f = useMemo(() => futures(lg), [lg])
   if (!f) return <div className="page"><h1>Futures</h1><p className="muted">No season to project from yet.</p></div>
   const [y1, y2] = f.years
+  const pv = (k: number) => f.curve.A * Math.exp(-k / f.curve.tau) + f.curve.C
   return (
     <div className="page">
       <div className="page-head">
@@ -31,7 +32,7 @@ export default function Futures() {
         {f.races.map((r) => <RaceBoard key={r.target} race={r} />)}
       </div>
 
-      <Card title="What's behind the odds" sub={`Projected strength in points per game against an average team. Keepers are the best legal pair for ${y1}; picks are the rounds each team owns.`}>
+      <Card title="What's behind the odds" sub={`Projected strength in points per game against an average team. Keepers: the pair with the most projected ${y1} value over the pick they cost (proj = projected season value over replacement, + = value over that pick). Picks: rounds owned for ${y1}, with the expected first-round slot from this season's finish.`}>
         <div className="table-wrap">
           <table className="futures-table">
             <thead>
@@ -40,6 +41,7 @@ export default function Futures() {
                 <th className="right">Elo</th>
                 <th>{y1} keepers</th>
                 <th>{y1} picks</th>
+                <th className="right">Pick equity</th>
                 <th className="right">{y1}: skill · keepers · picks = total</th>
                 <th className="right">{y2}: skill · keepers · picks = total</th>
               </tr>
@@ -52,11 +54,12 @@ export default function Futures() {
                   <td>
                     {t.keepers.length ? t.keepers.map((k) => (
                       <div key={k.playerId} className="futures-keeper">
-                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.year > 1 ? ` · yr ${k.year}` : ''}</span>
+                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.waiver ? ' (waiver)' : ''}{k.year > 1 ? ` · yr ${k.year}` : ''}{k.age ? ` · age ${k.age}` : ''} · proj {Math.round(k.value)} · <span className="pos">+{Math.round(k.surplus)}</span></span>
                       </div>
                     )) : <span className="muted">—</span>}
                   </td>
-                  <td><Picks rounds={t.picks[y1]} /></td>
+                  <td><Picks rounds={t.picks[y1]} /><div className="muted small">1st-round slot ≈ 1.{String(Math.round(t.slot[y1])).padStart(2, '0')}</div></td>
+                  <td className="right">{Math.round(t.equity[y1])}</td>
                   <td className="right nowrap"><Parts t={t} y={y1} /></td>
                   <td className="right nowrap"><Parts t={t} y={y2} /></td>
                 </tr>
@@ -68,11 +71,13 @@ export default function Futures() {
 
       <Card title="How it works">
         <ul className="futures-how">
-          <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link>. Manager skill counts, but rosters turn over, so it's the smallest part: about 30% weight next season and 20% the season after.</li>
-          <li><b>Keepers:</b> the best legal pair under the <Link to="/rules">keeper rules</Link> (not drafted in rounds 1–3, three-year cap, cost halves each year kept, waiver adds cost a 10th, and you need a pick in his round). Each is valued by his points per game over a replacement player at his position, minus what that round usually returns. Two years out, only keepers who can be kept again count.</li>
-          <li><b>Picks:</b> keepers and picks are the same currency (a keeper is a pick that returns more than its round), so both count in full. Pick equity is what the rounds a team owns usually return, against the league average. Two years out, next year's picks count a little too, since that draft supplies the keepers.</li>
-          <li><b>Title races:</b> start from each franchise's titles so far, play out this season from its live title odds if it's still going, then draw champions from each future season's odds. After the two projected years, teams drift toward even.</li>
-          <li>Each season is simulated 20,000 times with random swings in how good every team turns out (bigger two years out): 14 weeks with the median game, then a six-team bracket with two byes.</li>
+          <li><b>One currency:</b> season value over replacement: a player's points per game above a replacement starter at his position (QB12, RB26, WR31, TE12), times 14 weeks.</li>
+          <li><b>Picks:</b> the draft is a snake in reverse order of finish: the toilet-bowl loser picks 1.01, the champion 1.10, and it flips every round. Each overall pick is worth what that spot has returned in league history, from a curve fitted to every non-keeper pick: about {Math.round(pv(1))} at 1.01, {Math.round(pv(10))} at 1.10, {Math.round(pv(30))} in round 3, {Math.round(pv(60))} in round 6 and {Math.round(pv(100))} after round 10. A live season sets next year's order from its finish odds. Two years out, the order is half projected strength, half an average slot.</li>
+          <li><b>Keepers:</b> every rostered player is projected for next year from this year's per-game value, pulled toward his position's average (RBs and WRs keep about 55% of their edge, TEs 50%, QBs 30%) and adjusted for age (young RBs and WRs rise; RBs fall from 28, WRs from 28, TEs after 30, QBs after 34). The <Link to="/rules">keeper rules</Link> set his cost: no rounds 1–3, a three-year cap, the cost halves each year kept, a player picked up after being drafted elsewhere or dropped costs a 10th (or his draft round if later), and you need a pick in his round. He's charged the value of that pick, and the pair with the most value over cost is assumed kept. Two years out, only keepers who can be kept again count, projected another year older.</li>
+          <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link> at the end of the season.</li>
+          <li><b>Weights from a backtest:</b> 2024, 2025 and 2026 were each projected from the season before and compared with how teams actually scored. Keepers were the strongest signal (correlation 0.48 with next year's points per game), picks next (0.23), and Elo added nothing on its own (0.00). Keepers count 2×, picks 1×, Elo a small 0.5 ppg per standard deviation. Together they correlate 0.52 with next year's scoring, up from 0.36 for the first version of this page. The spread they can't explain (about 9 ppg of true talent) sets how much each simulated team swings. That's 30 team-seasons, so expect the weights to move as more seasons come in.</li>
+          <li><b>Simulation:</b> each season 20,000 times: 14 weeks with the median game, then a six-team bracket with two byes. No vig, so the implied odds add up to 100%.</li>
+          <li><b>Title races:</b> titles so far, this season played out from its live title odds, then a champion drawn from each future season's odds; after the two projected years teams drift toward even.</li>
         </ul>
       </Card>
     </div>

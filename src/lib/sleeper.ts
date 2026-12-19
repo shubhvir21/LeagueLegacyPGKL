@@ -68,7 +68,8 @@ export interface Transaction {
   waiver_bid?: number
 }
 /** Compact player directory: id -> [full name, position, NFL team] */
-export type PlayerMap = Record<string, [string, string, string]>
+/** id -> [name, position, NFL team, birth date (YYYY-MM-DD) or '', years of NFL experience as of the sync or -1] */
+export type PlayerMap = Record<string, [string, string, string, string?, number?]>
 
 export interface RawSeason {
   league: SleeperLeague
@@ -210,12 +211,12 @@ async function fetchPlayers(seasons: RawSeason[]): Promise<PlayerMap> {
     for (const p of s.draft?.picks ?? []) ids.add(p.player_id)
     for (const t of s.transactions) for (const id of [...Object.keys(t.adds ?? {}), ...Object.keys(t.drops ?? {})]) ids.add(id)
   }
-  const all = await get<Record<string, { full_name?: string; first_name?: string; last_name?: string; position?: string; team?: string | null }>>('/players/nfl')
+  const all = await get<Record<string, { full_name?: string; first_name?: string; last_name?: string; position?: string; team?: string | null; birth_date?: string | null; years_exp?: number | null }>>('/players/nfl')
   const out: PlayerMap = {}
   for (const id of ids) {
     const p = all[id]
     out[id] = p
-      ? [p.full_name || `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || id, p.position ?? '?', p.team ?? 'FA']
+      ? [p.full_name || `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || id, p.position ?? '?', p.team ?? 'FA', p.birth_date ?? '', p.years_exp ?? -1]
       : [id, /^[A-Z]{2,3}$/.test(id) ? 'DEF' : '?', id]
   }
   return out
