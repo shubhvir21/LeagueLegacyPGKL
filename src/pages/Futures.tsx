@@ -1,7 +1,7 @@
-import { useMemo, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/data'
-import { american, publishedFutures, SNAPSHOT_DAYS, type FutureTeam, type TitleRace } from '../lib/futures'
+import { american, nextRefresh, publishedFutures, type FutureTeam, type TitleRace } from '../lib/futures'
 import { Avatar, Card, MemberLink } from '../components/ui'
 import { PlayerLink } from '../components/PlayerLink'
 import { teamColor } from '../lib/colors'
@@ -10,11 +10,17 @@ const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}`
 
 export default function Futures() {
   const lg = useLeague()
-  const pub = useMemo(() => publishedFutures(lg), [lg])
-  const f = pub?.now
-  if (!pub || !f) return <div className="page"><h1>Futures</h1><p className="muted">No season to project from yet.</p></div>
+  const all = useMemo(() => publishedFutures(lg), [lg])
+  const [sel, setSel] = useState<number | null>(null)
+  const at = sel == null || sel >= all.length ? all.length - 1 : sel
+  const f = all[at]
+  const prev = at > 0 ? all[at - 1] : null
+  const latest = at === all.length - 1
+  if (!f) return <div className="page"><h1>Futures</h1><p className="muted">No season to project from yet.</p></div>
   const [y1, y2] = f.years
   const pv = (k: number) => f.curve.A * Math.exp(-k / f.curve.tau) + f.curve.C
+  // Display scale: 1.01 = 100.
+  const idx = (v: number) => (v * 100) / pv(1)
   return (
     <div className="page">
       <div className="page-head">
@@ -22,15 +28,28 @@ export default function Futures() {
           <h1>Futures</h1>
           <p className="muted">Title odds for the next two seasons, from keepers, draft-pick equity and franchise Elo. No vig: the implied odds add up to 100%.</p>
           <p className="muted small">
-            {f.asOf ? <>Lines set {day(f.asOf)} · next update around {day(new Date(Date.parse(f.asOf) + SNAPSHOT_DAYS * 86400000).toISOString())}, or when a draft rolls the board forward</> : 'Live lines (not yet published)'}
+            {f.asOf ? <>{latest ? 'Lines set' : 'Showing lines from'} {day(f.asOf)}{latest ? <> · next update {nextRefresh(new Date()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} (lines and keepers refresh on the 1st and 15th, and when a draft rolls the board forward)</> : null}</> : 'Live lines (not yet published)'}
             {f.marketAsOf ? <> · Sleeper ADP as of {day(f.marketAsOf)}</> : ' · no ADP yet for next season'}
-            {pub.prev?.asOf ? <> · arrows show movement since {day(pub.prev.asOf)}</> : null}
+            {prev?.asOf ? <> · arrows show movement since {day(prev.asOf)}</> : null}
           </p>
+          {all.length > 1 && (
+            <div className="futures-history">
+              <input type="range" min={0} max={all.length - 1} value={at} className="odds-range" onChange={(e) => setSel(Number(e.target.value))} aria-label="Published lines" />
+              <div className="odds-ticks" aria-hidden>
+                {all.map((s, k) => (
+                  <button key={k} type="button" tabIndex={-1} className={`odds-tick${k === at ? ' on' : ''}${all.length > 12 && k % 2 && k !== at && k !== all.length - 1 ? ' minor' : ''}`}
+                    style={{ left: `calc(8px + (100% - 16px) * ${k / (all.length - 1)})` }} onClick={() => setSel(k)}>
+                    {s.asOf ? new Date(s.asOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Now'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="futures-boards">
-        {f.years.map((y) => <Board key={y} year={y} teams={f.teams} prev={pub.prev?.years.includes(y) ? pub.prev.teams : null} />)}
+        {f.years.map((y) => <Board key={y} year={y} teams={f.teams} prev={prev?.years.includes(y) ? prev.teams : null} />)}
       </div>
 
       <h2 className="futures-section">Title Races</h2>
@@ -38,7 +57,7 @@ export default function Futures() {
         {f.races.map((r) => <RaceBoard key={r.target} race={r} />)}
       </div>
 
-      <Card title="What's behind the odds" sub={`Projected strength in points per game against an average team. Keepers: the pair with the most projected ${y1} value over the pick they cost (proj = projected season value over replacement, + = value over that pick). Picks: rounds owned for ${y1}, with the expected first-round slot from this season's finish.`}>
+      <Card title="What's behind the odds" sub={`Projected strength in points per game against an average team. Keepers: the pair with the most projected ${y1} value over the pick they cost (proj = projected season value over replacement, + = value over that pick). Picks: every ${y1} pick held as round.spot, expected from the original owner's finish (traded-in picks show whose they were; crossed-out numbers are own picks traded away). Values on a scale where 1.01 = 100.`}>
         <div className="table-wrap">
           <table className="futures-table">
             <thead>
@@ -60,12 +79,12 @@ export default function Futures() {
                   <td>
                     {t.keepers.length ? t.keepers.map((k) => (
                       <div key={k.playerId} className="futures-keeper">
-                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.waiver ? ' (waiver)' : ''}{k.year > 1 ? ` · yr ${k.year}` : ''}{k.age ? ` · age ${k.age}` : ''}{k.adp ? ` · ADP ${k.adp.toFixed(0)}` : ''} · proj {Math.round(k.value)} · <span className="pos">+{Math.round(k.surplus)}</span></span>
+                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.waiver ? ' (waiver)' : ''}{k.year > 1 ? ` · yr ${k.year}` : ''}{k.age ? ` · age ${k.age}` : ''}{k.adp ? ` · ADP ${k.adp.toFixed(0)}` : ''} · proj {Math.round(idx(k.value))} · <span className="pos">+{Math.round(idx(k.surplus))}</span></span>
                       </div>
                     )) : <span className="muted">—</span>}
                   </td>
-                  <td><Picks rounds={t.picks[y1]} /><div className="muted small">1st-round slot ≈ 1.{String(Math.round(t.slot[y1])).padStart(2, '0')}</div></td>
-                  <td className="right">{Math.round(t.equity[y1])}</td>
+                  <td><Picks t={t} y={y1} idx={idx} /></td>
+                  <td className="right">{Math.round(idx(t.equity[y1]))}</td>
                   <td className="right nowrap"><Parts t={t} y={y1} /></td>
                   <td className="right nowrap"><Parts t={t} y={y2} /></td>
                 </tr>
@@ -78,10 +97,10 @@ export default function Futures() {
       <Card title="How it works">
         <ul className="futures-how">
           <li><b>One currency:</b> season value over replacement: a player's points per game above a replacement starter at his position (QB12, RB26, WR31, TE12), times 14 weeks.</li>
-          <li><b>Picks:</b> the draft is a snake in reverse order of finish: the toilet-bowl loser picks 1.01, the champion 1.10, and it flips every round. Each overall pick is worth what that spot has returned in league history, from a curve fitted to every non-keeper pick: about {Math.round(pv(1))} at 1.01, {Math.round(pv(10))} at 1.10, {Math.round(pv(30))} in round 3, {Math.round(pv(60))} in round 6 and {Math.round(pv(100))} after round 10. A live season sets next year's order from its finish odds. Two years out, the order is half projected strength, half an average slot.</li>
+          <li><b>Picks:</b> the draft is a snake in reverse order of finish: the toilet-bowl loser picks 1.01, the champion 1.10, and it flips every round. Each overall pick is worth what that spot has returned in league history, from a curve fitted to every non-keeper pick: on a scale where 1.01 = 100: {Math.round(idx(pv(10)))} at 1.10, {Math.round(idx(pv(30)))} in round 3, {Math.round(idx(pv(60)))} in round 6 and {Math.round(idx(pv(100)))} after round 10. Keeper projections and pick equity in the table use the same scale. A live season sets next year's order from its finish odds. Two years out, the order is half projected strength, half an average slot.</li>
           <li><b>Keepers:</b> every rostered player is projected for next year from this year's per-game value, pulled toward his position's average (RBs and WRs keep about 55% of their edge, TEs 50%, QBs 30%) and adjusted for age (young RBs and WRs rise; RBs fall from 28, WRs from 28, TEs after 30, QBs after 34). The <Link to="/rules">keeper rules</Link> set his cost: a first keep can't be a player drafted in rounds 1–3, the cost halves each year he's kept again and stops at the 2nd round (a 4th becomes a 2nd and stays there), three keeps at most, a player picked up after being drafted elsewhere or dropped costs a 10th, and you need a pick in his round: without one he costs the next earlier round you hold (no 10th means a 9th). He's charged the value of that pick, and each team keeps the pair with the biggest gap between projected value and the pick they cost. Two years out, only keepers who can be kept again count, projected another year older.</li>
           <li><b>Market:</b> each keeper's projection is half the model above and half what Sleeper's PPR average draft position says he's worth (the historical value of that pick). On past seasons the blend beat either one alone. Next season's ADP starts thin and fills in through the offseason, so the lines get sharper as the draft nears.</li>
-          <li><b>Monthly lines:</b> the odds are published once a month (and right after each draft, when the board moves to the next two seasons), so they hold steady between updates. The arrows show which way each line moved since the last update.</li>
+          <li><b>Refreshes:</b> the odds, the projected keepers and the breakdown below are published together on the 1st and 15th of each month (and right after each draft, when the board moves to the next two seasons), so they hold steady between updates. The arrows show which way each line moved since the last update.</li>
           <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link> at the end of the season.</li>
           <li><b>Weights from a backtest:</b> 2024, 2025 and 2026 were each projected from the season before and compared with how teams actually scored. Keepers were the strongest signal (correlation 0.50 with next year's points per game), picks next (0.23), and Elo added nothing on its own (0.00). Keepers count 2×, picks 1×, Elo a small 0.5 ppg per standard deviation. Together (with the market blend) they correlate 0.54 with next year&apos;s scoring, up from 0.36 for the first version of this page. The spread they can't explain (about 9 ppg of true talent) sets how much each simulated team swings. That's 30 team-seasons, so expect the weights to move as more seasons come in.</li>
           <li><b>Simulation:</b> each season 20,000 times: 14 weeks with the median game, then a six-team bracket with two byes. No vig, so the implied odds add up to 100%.</li>
@@ -155,14 +174,24 @@ function Parts({ t, y }: { t: FutureTeam; y: number }) {
   )
 }
 
-function Picks({ rounds }: { rounds: number[] }) {
-  const count: Record<number, number> = {}
-  for (const r of rounds) count[r] = (count[r] ?? 0) + 1
+/** Every pick held, as round.spot (expected), traded-in picks marked with whose they were. */
+function Picks({ t, y, idx }: { t: FutureTeam; y: number; idx: (v: number) => number }) {
+  const lg = useLeague()
+  const list = t.pickList?.[y]
+  if (!list) return <span className="muted">—</span>
+  const missing = Array.from({ length: 16 }, (_, i) => i + 1).filter((r) => !list.some((p) => p.round === r && p.from === t.memberId))
   return (
-    <span className="futures-picks" title={`${rounds.length} picks`}>
-      {Array.from({ length: 16 }, (_, i) => i + 1).map((r) => (
-        <i key={r} className={count[r] ? (count[r] > 1 ? 'extra' : 'own') : 'none'}>{count[r] > 1 ? `${r}×${count[r]}` : r}</i>
-      ))}
+    <span className="futures-picks">
+      {list.map((p, k) => {
+        const traded = p.from !== t.memberId
+        const name = lg.memberById[p.from]?.name ?? ''
+        return (
+          <i key={k} className={traded ? 'extra' : 'own'} title={`${p.round}.${String(Math.round(p.spot)).padStart(2, '0')}${traded ? ` (from ${name})` : ''} · value ${Math.round(idx(p.value))}`}>
+            {p.round}.{String(Math.round(p.spot)).padStart(2, '0')}{traded && <small> {name.slice(0, 4)}</small>}
+          </i>
+        )
+      })}
+      {missing.map((r) => <i key={`x${r}`} className="none" title={`Own ${r}th-round pick traded away`}>{r}</i>)}
     </span>
   )
 }

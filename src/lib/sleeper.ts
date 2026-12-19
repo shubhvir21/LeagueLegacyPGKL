@@ -98,9 +98,9 @@ export interface RawData {
   model?: OddsModel // fitted offline by scripts/sync.ts (variance, bias, blend weight, backtest)
   /** Odds as published, keyed "year|afterWeek", frozen right before the next week's first kickoff. */
   frozen?: Record<string, OddsRun>
-  /** Preseason market by season: Sleeper's PPR ADP and projected PPR points, refreshed monthly for the upcoming season. */
+  /** Preseason market by season: Sleeper's PPR ADP and projected PPR points, refreshed on the 1st and 15th for the upcoming season. */
   market?: Record<string, MarketSnap>
-  /** Futures lines as published, one per monthly refresh (or when a draft rolls the board forward). */
+  /** Futures lines as published, one per refresh on the 1st and 15th (or when a draft rolls the board forward). */
   futures?: FuturesSnap[]
 }
 export interface MarketSnap { asOf: string; adp: Record<string, number>; pts: Record<string, number> }

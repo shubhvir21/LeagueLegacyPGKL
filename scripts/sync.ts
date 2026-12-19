@@ -2,7 +2,7 @@
 // Run: npm run sync   (also run nightly by the GitHub Action)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fetchAll, fetchMarket, type RawData } from '../src/lib/sleeper.ts'
-import { snapshotFutures, SNAPSHOT_DAYS } from '../src/lib/futures.ts'
+import { lastRefresh, snapshotFutures } from '../src/lib/futures.ts'
 import { buildLeague } from '../src/lib/stats.ts'
 import { DEFAULT_MODEL, fitPlayers, type OddsModel } from '../src/lib/model.ts'
 import { backtest, fitResid, freezeOdds } from '../src/lib/odds.ts'
@@ -31,19 +31,19 @@ const fw = freezeOdds(buildLeague(raw), year)
 console.log(fw == null ? 'Odds not frozen (next week already kicked off or season over).' : `Froze ${year} odds after week ${fw}.`)
 
 // Futures: preseason market (ADP) for every season the league has history before, refreshed
-// monthly for the upcoming one; then publish a new set of lines if the last is a month old.
+// on the 1st and 15th for the upcoming one; then publish new lines on those days.
 raw.market = prev?.market ?? raw.market ?? {}
 const draftedBase = Number([...raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)?.league.season)
 const ids = new Set(Object.keys(raw.players))
 for (let y = Number(raw.seasons[0].league.season) + 1; y <= draftedBase + 1; y++) {
   const have = raw.market[String(y)]
-  const stale = !have || (y === draftedBase + 1 && Date.now() - Date.parse(have.asOf) > SNAPSHOT_DAYS * 86400000)
+  const stale = !have || (y === draftedBase + 1 && Date.parse(have.asOf) < lastRefresh(new Date()).getTime())
   if (!stale) continue
   try { raw.market[String(y)] = await fetchMarket(y, ids); console.log(`Market ${y}: ${Object.keys(raw.market[String(y)].adp).length} players with ADP`) }
   catch (e) { console.log(`Market ${y} unavailable: ${(e as Error).message}`) }
 }
 raw.futures = prev?.futures ?? raw.futures
-console.log(snapshotFutures(buildLeague(raw), raw.syncedAt) ? 'Published new futures lines.' : 'Futures lines are under a month old.')
+console.log(snapshotFutures(buildLeague(raw), raw.syncedAt) ? 'Published new futures lines.' : 'Futures lines already published for this half-month.')
 
 mkdirSync('public/data', { recursive: true })
 writeFileSync(FILE, JSON.stringify(raw))

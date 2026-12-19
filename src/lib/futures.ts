@@ -52,9 +52,13 @@ export interface FutureTeam {
   picks: Record<number, number[]> // season -> rounds owned
   equity: Record<number, number> // season -> pick equity
   slot: Record<number, number> // season -> expected first-round slot (1 = 1.01)
+  pickList?: Record<number, PickHeld[]> // season -> every pick held, with its expected spot
+
   parts: Record<number, { skill: number; keepers: number; picks: number; total: number }> // ppg
   title: Record<number, number>
 }
+/** A pick a team holds: round, whose pick it originally was, expected spot within the round, value. */
+export interface PickHeld { round: number; from: string; spot: number; value: number }
 export interface RaceTeam { memberId: string; titles: number; p: number }
 export interface TitleRace { target: number; teams: RaceTeam[]; medianYear: number | null }
 export interface Futures { base: number; years: number[]; teams: FutureTeam[]; races: TitleRace[]; curve: { A: number; tau: number; C: number }; asOf?: string; marketAsOf?: string | null }
@@ -217,6 +221,12 @@ export function projectFrom(lg: League, base: number): Projection | null {
   const k1 = out.map((t) => t.keepers.reduce((a, k) => a + k.surplus, 0)), k2 = out.map((t) => t.keepersLater.reduce((a, k) => a + k.surplus, 0))
   const k1m = mean(k1), k2m = mean(k2)
   const expSlot = (d: number[]) => d.reduce((a, p, k) => a + p * (k + 1), 0)
+  const memberOfRoster = Object.fromEntries(season.teamSeasons.map((t) => [t.rosterId, t.memberId]))
+  // Spot within the round: odd rounds follow the slot, even rounds run backwards (snake).
+  const held = (p: { orig: number; round: number }, dist: Record<number, number[]>): PickHeld => {
+    const sl = expSlot(dist[p.orig])
+    return { round: p.round, from: memberOfRoster[p.orig], spot: p.round % 2 ? sl : n + 1 - sl, value: expectedPick(p.orig, p.round, dist) }
+  }
   return {
     base, years, season, curve,
     teams: out.map((t, i) => ({
@@ -224,6 +234,10 @@ export function projectFrom(lg: League, base: number): Projection | null {
       picks: { [year1]: t.p1.map((p) => p.round).sort((a, b) => a - b), [years[1]]: t.p2.map((p) => p.round).sort((a, b) => a - b) },
       equity: { [year1]: t.eq1, [years[1]]: t.eq2 },
       slot: { [year1]: expSlot(slot1[t.rid]), [years[1]]: expSlot(slot2[t.rid]) },
+      pickList: {
+        [year1]: t.p1.map((p) => held(p, slot1)).sort((a, b) => a.round - b.round || a.spot - b.spot),
+        [years[1]]: t.p2.map((p) => held(p, slot2)).sort((a, b) => a.round - b.round || a.spot - b.spot),
+      },
       raw: {
         [year1]: { skill: (eloVals[i] - eMean) / eSd, keepers: k1[i] - k1m, picks: t.eq1 - eq1m },
         [years[1]]: { skill: (eloVals[i] - eMean) / eSd, keepers: k2[i] - k2m, picks: t.eq2 - eq2m + 0.5 * (t.eq1 - eq1m) },
@@ -252,29 +266,31 @@ export function futures(lg: League, sims = 20000): Futures | null {
   return { base: pr.base, years: pr.years, teams, curve: pr.curve, races: titleRaces(lg, teams, pr.years, pr.season.playoffTeams, sims), marketAsOf: lg.raw.market?.[String(pr.years[0])]?.asOf ?? null }
 }
 
-/** Lines refresh monthly: the sync publishes a snapshot when the last is 30+ days old or a draft rolls
- *  the board forward. The page shows the latest snapshot for the current board, and the one before
- *  it for line movement. */
-export function publishedFutures(lg: League): { now: Futures; prev: Futures | null } | null {
-  const raw = [...lg.raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)
-  const base = Number(raw?.league.season)
-  const snaps = (lg.raw.futures ?? []).filter((s) => s.base === base)
-  if (!snaps.length) { const f = futures(lg); return f ? { now: f, prev: null } : null }
-  const now = { ...(snaps[snaps.length - 1].data as Futures), asOf: snaps[snaps.length - 1].asOf }
-  const prev = snaps.length > 1 ? { ...(snaps[snaps.length - 2].data as Futures), asOf: snaps[snaps.length - 2].asOf } : null
-  return { now, prev }
+/** Every published set of lines, oldest first (all boards, so earlier seasons' lines stay browsable).
+ *  Before anything is published, a live run stands in. */
+export function publishedFutures(lg: League): Futures[] {
+  const snaps = (lg.raw.futures ?? []).map((s) => ({ ...(s.data as Futures), asOf: s.asOf }))
+  if (snaps.length) return snaps
+  const f = futures(lg)
+  return f ? [f] : []
 }
 
-export const SNAPSHOT_DAYS = 30
+/** Lines refresh on the 1st and 15th of each month (UTC). */
+export function lastRefresh(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() >= 15 ? 15 : 1))
+}
+export function nextRefresh(now: Date): Date {
+  return now.getUTCDate() < 15 ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15)) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+}
 /** Called by the sync: add a snapshot if due. Returns true when one was added. */
 export function snapshotFutures(lg: League, nowIso: string): boolean {
   const raw = [...lg.raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)
   const base = Number(raw?.league.season)
   const last = lg.raw.futures?.filter((s) => s.base === base).at(-1)
-  if (last && Date.parse(nowIso) - Date.parse(last.asOf) < SNAPSHOT_DAYS * 86400000) return false
+  if (last && Date.parse(last.asOf) >= lastRefresh(new Date(nowIso)).getTime()) return false
   const f = futures(lg)
   if (!f) return false
-  lg.raw.futures = [...(lg.raw.futures ?? []), { asOf: nowIso, base, data: f }].slice(-36)
+  lg.raw.futures = [...(lg.raw.futures ?? []), { asOf: nowIso, base, data: f }]
   return true
 }
 
