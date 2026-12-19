@@ -2,7 +2,7 @@
 //
 // Each team gets a projected strength in points per game above an average team, from three parts:
 //   Skill   – franchise Elo, as a z-score. Rosters turn over (only two keepers), so it carries
-//             about 60% into next season and 45% into the one after.
+//             about 30% into next season and 20% into the one after: the smaller part.
 //   Keepers – the best legal pair of keepers under the league rules (no rounds 1–3 unless it is a
 //             third-year keep, three-year cap, cost halves each year kept, waiver adds cost a 10th,
 //             a keeper needs a pick in his round), valued as his per-game scoring over replacement
@@ -134,8 +134,10 @@ export function futures(lg: League, sims = 20000): Futures | null {
   const teams: FutureTeam[] = rows.map((r, i) => {
     const z = (eloVals[i] - eMean) / eSd
     const k1 = r.keepers.reduce((a, k) => a + k.surplus, 0), k2 = r.keepersLater.reduce((a, k) => a + k.surplus, 0)
-    const parts1 = { skill: z * 6 * 0.6, keepers: (0.75 * k1) / WEEKS, picks: (0.5 * (r.eq1 - eq1Mean)) / WEEKS }
-    const parts2 = { skill: z * 6 * 0.45, keepers: (0.5 * k2) / WEEKS, picks: (0.5 * (r.eq2 - eq2Mean) + 0.25 * (r.eq1 - eq1Mean)) / WEEKS }
+    // Keepers and picks are the same currency (a keeper is a pick that returns more than its round),
+    // so both count in full; Elo is the smaller, manager-skill part.
+    const parts1 = { skill: z * 6 * 0.3, keepers: k1 / WEEKS, picks: (r.eq1 - eq1Mean) / WEEKS }
+    const parts2 = { skill: z * 6 * 0.2, keepers: (0.75 * k2) / WEEKS, picks: (r.eq2 - eq2Mean + 0.5 * (r.eq1 - eq1Mean)) / WEEKS }
     return {
       memberId: r.id, elo: eloVals[i], keepers: r.keepers, keepersLater: r.keepersLater,
       picks: { [years[0]]: r.p1, [years[1]]: r.p2 },

@@ -63,9 +63,9 @@ export default function Futures() {
 
       <Card title="How it works">
         <ul className="futures-how">
-          <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link>. Only two keepers carry over, so it counts for about 60% next season and 45% the season after.</li>
+          <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link>. Manager skill counts, but rosters turn over, so it's the smallest part: about 30% weight next season and 20% the season after.</li>
           <li><b>Keepers:</b> the best legal pair under the <Link to="/rules">keeper rules</Link> (not drafted in rounds 1–3, three-year cap, cost halves each year kept, waiver adds cost a 10th, and you need a pick in his round). Each is valued by his points per game over a replacement player at his position, minus what that round usually returns. Two years out, only keepers who can be kept again count.</li>
-          <li><b>Picks:</b> what the rounds a team owns usually return, against the league average. Two years out, next year's picks count a little too, since that draft supplies the keepers.</li>
+          <li><b>Picks:</b> keepers and picks are the same currency (a keeper is a pick that returns more than its round), so both count in full. Pick equity is what the rounds a team owns usually return, against the league average. Two years out, next year's picks count a little too, since that draft supplies the keepers.</li>
           <li>Each season is simulated 20,000 times with random swings in how good every team turns out (bigger two years out): 14 weeks with the median game, then a six-team bracket with two byes.</li>
         </ul>
       </Card>
