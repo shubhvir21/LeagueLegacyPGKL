@@ -1,7 +1,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeague } from '../lib/data'
-import { american, futures, type FutureTeam, type TitleRace } from '../lib/futures'
+import { american, publishedFutures, SNAPSHOT_DAYS, type FutureTeam, type TitleRace } from '../lib/futures'
 import { Avatar, Card, MemberLink } from '../components/ui'
 import { PlayerLink } from '../components/PlayerLink'
 import { teamColor } from '../lib/colors'
@@ -10,8 +10,9 @@ const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}`
 
 export default function Futures() {
   const lg = useLeague()
-  const f = useMemo(() => futures(lg), [lg])
-  if (!f) return <div className="page"><h1>Futures</h1><p className="muted">No season to project from yet.</p></div>
+  const pub = useMemo(() => publishedFutures(lg), [lg])
+  const f = pub?.now
+  if (!pub || !f) return <div className="page"><h1>Futures</h1><p className="muted">No season to project from yet.</p></div>
   const [y1, y2] = f.years
   const pv = (k: number) => f.curve.A * Math.exp(-k / f.curve.tau) + f.curve.C
   return (
@@ -19,12 +20,17 @@ export default function Futures() {
       <div className="page-head">
         <div>
           <h1>Futures</h1>
-          <p className="muted">Title odds for the next two seasons (it rolls forward after each draft), from franchise Elo, keepers and draft-pick equity. No vig: the implied odds add up to 100%.</p>
+          <p className="muted">Title odds for the next two seasons, from keepers, draft-pick equity and franchise Elo. No vig: the implied odds add up to 100%.</p>
+          <p className="muted small">
+            {f.asOf ? <>Lines set {day(f.asOf)} · next update around {day(new Date(Date.parse(f.asOf) + SNAPSHOT_DAYS * 86400000).toISOString())}, or when a draft rolls the board forward</> : 'Live lines (not yet published)'}
+            {f.marketAsOf ? <> · Sleeper ADP as of {day(f.marketAsOf)}</> : ' · no ADP yet for next season'}
+            {pub.prev?.asOf ? <> · arrows show movement since {day(pub.prev.asOf)}</> : null}
+          </p>
         </div>
       </div>
 
       <div className="futures-boards">
-        {f.years.map((y) => <Board key={y} year={y} teams={f.teams} />)}
+        {f.years.map((y) => <Board key={y} year={y} teams={f.teams} prev={pub.prev?.years.includes(y) ? pub.prev.teams : null} />)}
       </div>
 
       <h2 className="futures-section">Title Races</h2>
@@ -54,7 +60,7 @@ export default function Futures() {
                   <td>
                     {t.keepers.length ? t.keepers.map((k) => (
                       <div key={k.playerId} className="futures-keeper">
-                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.waiver ? ' (waiver)' : ''}{k.year > 1 ? ` · yr ${k.year}` : ''}{k.age ? ` · age ${k.age}` : ''} · proj {Math.round(k.value)} · <span className="pos">+{Math.round(k.surplus)}</span></span>
+                        <PlayerLink id={k.playerId} /> <span className="muted small">R{k.cost}{k.waiver ? ' (waiver)' : ''}{k.year > 1 ? ` · yr ${k.year}` : ''}{k.age ? ` · age ${k.age}` : ''}{k.adp ? ` · ADP ${k.adp.toFixed(0)}` : ''} · proj {Math.round(k.value)} · <span className="pos">+{Math.round(k.surplus)}</span></span>
                       </div>
                     )) : <span className="muted">—</span>}
                   </td>
@@ -73,9 +79,11 @@ export default function Futures() {
         <ul className="futures-how">
           <li><b>One currency:</b> season value over replacement: a player's points per game above a replacement starter at his position (QB12, RB26, WR31, TE12), times 14 weeks.</li>
           <li><b>Picks:</b> the draft is a snake in reverse order of finish: the toilet-bowl loser picks 1.01, the champion 1.10, and it flips every round. Each overall pick is worth what that spot has returned in league history, from a curve fitted to every non-keeper pick: about {Math.round(pv(1))} at 1.01, {Math.round(pv(10))} at 1.10, {Math.round(pv(30))} in round 3, {Math.round(pv(60))} in round 6 and {Math.round(pv(100))} after round 10. A live season sets next year's order from its finish odds. Two years out, the order is half projected strength, half an average slot.</li>
-          <li><b>Keepers:</b> every rostered player is projected for next year from this year's per-game value, pulled toward his position's average (RBs and WRs keep about 55% of their edge, TEs 50%, QBs 30%) and adjusted for age (young RBs and WRs rise; RBs fall from 28, WRs from 28, TEs after 30, QBs after 34). The <Link to="/rules">keeper rules</Link> set his cost: no rounds 1–3, a three-year cap, the cost halves each year kept, a player picked up after being drafted elsewhere or dropped costs a 10th (or his draft round if later), and you need a pick in his round. He's charged the value of that pick, and the pair with the most value over cost is assumed kept. Two years out, only keepers who can be kept again count, projected another year older.</li>
+          <li><b>Keepers:</b> every rostered player is projected for next year from this year's per-game value, pulled toward his position's average (RBs and WRs keep about 55% of their edge, TEs 50%, QBs 30%) and adjusted for age (young RBs and WRs rise; RBs fall from 28, WRs from 28, TEs after 30, QBs after 34). The <Link to="/rules">keeper rules</Link> set his cost: a first keep can't be a player drafted in rounds 1–3, the cost halves each year he's kept again and stops at the 2nd round (a 4th becomes a 2nd and stays there), three keeps at most, a player picked up after being drafted elsewhere or dropped costs a 10th, and you need a pick in his round: without one he costs the next earlier round you hold (no 10th means a 9th). He's charged the value of that pick, and each team keeps the pair with the biggest gap between projected value and the pick they cost. Two years out, only keepers who can be kept again count, projected another year older.</li>
+          <li><b>Market:</b> each keeper's projection is half the model above and half what Sleeper's PPR average draft position says he's worth (the historical value of that pick). On past seasons the blend beat either one alone. Next season's ADP starts thin and fills in through the offseason, so the lines get sharper as the draft nears.</li>
+          <li><b>Monthly lines:</b> the odds are published once a month (and right after each draft, when the board moves to the next two seasons), so they hold steady between updates. The arrows show which way each line moved since the last update.</li>
           <li><b>Skill:</b> franchise <Link to="/elo">Elo</Link> at the end of the season.</li>
-          <li><b>Weights from a backtest:</b> 2024, 2025 and 2026 were each projected from the season before and compared with how teams actually scored. Keepers were the strongest signal (correlation 0.48 with next year's points per game), picks next (0.23), and Elo added nothing on its own (0.00). Keepers count 2×, picks 1×, Elo a small 0.5 ppg per standard deviation. Together they correlate 0.52 with next year's scoring, up from 0.36 for the first version of this page. The spread they can't explain (about 9 ppg of true talent) sets how much each simulated team swings. That's 30 team-seasons, so expect the weights to move as more seasons come in.</li>
+          <li><b>Weights from a backtest:</b> 2024, 2025 and 2026 were each projected from the season before and compared with how teams actually scored. Keepers were the strongest signal (correlation 0.50 with next year's points per game), picks next (0.23), and Elo added nothing on its own (0.00). Keepers count 2×, picks 1×, Elo a small 0.5 ppg per standard deviation. Together (with the market blend) they correlate 0.54 with next year&apos;s scoring, up from 0.36 for the first version of this page. The spread they can't explain (about 9 ppg of true talent) sets how much each simulated team swings. That's 30 team-seasons, so expect the weights to move as more seasons come in.</li>
           <li><b>Simulation:</b> each season 20,000 times: 14 weeks with the median game, then a six-team bracket with two byes. No vig, so the implied odds add up to 100%.</li>
           <li><b>Title races:</b> titles so far, this season played out from its live title odds, then a champion drawn from each future season's odds; after the two projected years teams drift toward even.</li>
         </ul>
@@ -84,7 +92,15 @@ export default function Futures() {
   )
 }
 
-function Board({ year, teams }: { year: number; teams: FutureTeam[] }) {
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+
+function Move({ now, before }: { now: number; before: number | undefined }) {
+  if (before == null || Math.abs(now - before) < 0.005) return <span className="futures-move" />
+  const up = now > before
+  return <span className={`futures-move ${up ? 'pos' : 'neg'}`} title={`${american(before)} → ${american(now)}`}>{up ? '▲' : '▼'}</span>
+}
+
+function Board({ year, teams, prev }: { year: number; teams: FutureTeam[]; prev: FutureTeam[] | null }) {
   const rows = [...teams].sort((a, b) => b.title[year] - a.title[year])
   const max = rows[0]?.title[year] || 1
   return (
@@ -95,7 +111,7 @@ function Board({ year, teams }: { year: number; teams: FutureTeam[] }) {
             <span className="futures-rank">{i + 1}</span>
             <Link to={`/member/${t.memberId}`} className="futures-team"><Avatar id={t.memberId} size={26} /><MemberLink id={t.memberId} avatar={false} /></Link>
             <span className="futures-bar"><i style={{ width: `${(t.title[year] / max) * 100}%` }} /></span>
-            <b className={`futures-odds${i === 0 ? ' fav' : ''}`}>{american(t.title[year])}</b>
+            <b className={`futures-odds${i === 0 ? ' fav' : ''}`}><Move now={t.title[year]} before={prev?.find((x) => x.memberId === t.memberId)?.title[year]} />{american(t.title[year])}</b>
             <span className="futures-pct muted">{(t.title[year] * 100).toFixed(1)}%</span>
           </li>
         ))}

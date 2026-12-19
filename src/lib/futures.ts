@@ -9,7 +9,7 @@
 //             A team's pick equity is the sum over the picks it owns.
 //   Keepers – each rostered player is projected for next season (regressed toward his position's
 //             average, adjusted for age), costed under the keeper rules, and charged the value of
-//             the pick he uses. The best pair by projected value minus cost is assumed kept.
+//             the pick he uses. The pair with the most value over cost is assumed kept.
 //   Skill   – franchise Elo at the end of the base season, as a z-score.
 // Strength = skill + keepers + picks, each scaled by weights fitted on past seasons (FIT), then
 // seasons are simulated: 14 weeks with the median game, a six-team bracket.
@@ -38,9 +38,12 @@ export const project = (pos: string, v: number, age: number | null) => (POS_MEAN
 // ---- Weights (fitted on past seasons; see the backtest notes on the page) ----
 // Backtest (project 2024–2026 from the season before, 30 team-seasons): keepers were the strongest
 // signal, picks next, Elo added nothing on its own; residual spread of true talent ≈ 9 ppg.
+// Blending in Sleeper's preseason ADP (as that pick's historical value) cut next-year projection
+// error from 42.4 to 41.8 (40.7 vs 41.7 for players drafted in the top 150); half and half was best.
+export const MARKET_WEIGHT = 0.5
 export const FIT = { skill: 0.5, keepers: 2.0, picks: 1.0, talentSd: [9, 10.5] as [number, number] }
 
-export interface KeeperPick { playerId: string; cost: number; pick: number; year: number; value: number; surplus: number; age: number | null; waiver: boolean }
+export interface KeeperPick { playerId: string; cost: number; pick: number; year: number; value: number; surplus: number; age: number | null; waiver: boolean; adp?: number }
 export interface FutureTeam {
   memberId: string
   elo: number
@@ -54,7 +57,7 @@ export interface FutureTeam {
 }
 export interface RaceTeam { memberId: string; titles: number; p: number }
 export interface TitleRace { target: number; teams: RaceTeam[]; medianYear: number | null }
-export interface Futures { base: number; years: number[]; teams: FutureTeam[]; races: TitleRace[]; curve: { A: number; tau: number; C: number } }
+export interface Futures { base: number; years: number[]; teams: FutureTeam[]; races: TitleRace[]; curve: { A: number; tau: number; C: number }; asOf?: string; marketAsOf?: string | null }
 type Raw3 = { skill: number; keepers: number; picks: number }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
@@ -144,6 +147,8 @@ export function projectFrom(lg: League, base: number): Projection | null {
   const hist = franchiseElo(lg).history
   const eloAt = (id: string) => [...(hist[id] ?? [])].reverse().find((h) => h.season <= base)?.rating ?? 2000
 
+  // Preseason ADP for next season (Sleeper, PPR), when the sync has it.
+  const market = lg.raw.market?.[String(year1)]?.adp ?? {}
   const kept = (pid: string, y: number) => pm.picks.some((p) => p.playerId === pid && p.season === y && p.keeper)
   const pickIn = (pid: string, y: number) => pm.picks.find((p) => p.playerId === pid && p.season === y)
   const txBase = (raw.transactions ?? []).filter((t) => t.status === 'complete').sort((a, b) => b.created - a.created)
@@ -156,17 +161,19 @@ export function projectFrom(lg: League, base: number): Projection | null {
     const opts: KeeperPick[] = []
     for (const pid of raw.rosters.find((r) => r.roster_id === rid)?.players ?? []) {
       const v = lastValue(pid)
-      if (v == null) continue
+      const adp = market[pid]
+      if (v == null && adp == null) continue
       const draft = pickIn(pid, base)
       const add = txBase.find((t) => t.adds?.[pid] === rid)
       // Picked up off waivers or free agency after being drafted elsewhere, or dropped and
-      // re-added: costs a 10th, or his draft round if that was later. A trade keeps his contract.
+      // re-added: always costs a 10th (no 10th held: the next earlier round held). A trade keeps his contract.
       const waiver = !!add && add.type !== 'trade'
       const yrs = waiver ? 0 : kept(pid, base) ? (kept(pid, base - 1) ? (kept(pid, base - 2) ? 3 : 2) : 1) : 0
       if (yrs >= 3) continue
       if (!waiver && draft && !draft.keeper && draft.round <= 3) continue
-      const floor = yrs + 1 === 3 ? 2 : 4
-      let cost = waiver ? Math.max(draft?.round ?? 10, 10) : draft ? (yrs ? Math.floor(draft.round / 2) : draft.round) : 10
+      // A first keep can't be in rounds 1–3; repeat keeps halve each year and bottom out at round 2.
+      const floor = yrs === 0 ? 4 : 2
+      let cost = waiver ? 10 : draft ? (yrs ? Math.floor(draft.round / 2) : draft.round) : 10
       cost = Math.max(cost, floor)
       // He needs a pick in his round; without one he moves up to the nearest earlier round held.
       let r = cost
@@ -174,15 +181,19 @@ export function projectFrom(lg: League, base: number): Projection | null {
       if (r < floor) continue
       const pick = Math.min(...p1.filter((p) => p.round === r).map((p) => expectedPick(p.orig, p.round, slot1)))
       const age = ageIn(pid, year1)
-      const proj = project(posOf(pid), v, age)
-      opts.push({ playerId: pid, cost: r, pick, year: yrs + 1, value: proj, surplus: proj - pick, age, waiver })
+      // Half our projection, half what the market's ADP says he's worth (that pick's historical value).
+      const ours = v == null ? null : project(posOf(pid), v, age)
+      const mkt = adp != null && adp <= 200 ? pickValue(adp) : null
+      const proj = ours == null ? mkt! : mkt == null ? ours : MARKET_WEIGHT * mkt + (1 - MARKET_WEIGHT) * ours
+      if (proj == null) continue
+      opts.push({ playerId: pid, cost: r, pick, year: yrs + 1, value: proj, surplus: proj - pick, age, waiver, ...(adp != null ? { adp } : {}) })
     }
     opts.sort((a, b) => b.surplus - a.surplus)
     const keepers = bestPair(opts, p1.map((p) => p.round))
     // Two years out: keepers who can be kept again, projected one more year on.
     const keepersLater = keepers.filter((k) => k.year < 3).map((k) => {
       const age = k.age == null ? null : k.age + 1
-      const cost = Math.max(Math.floor(k.cost / 2), k.year + 1 === 3 ? 2 : 4)
+      const cost = Math.max(Math.floor(k.cost / 2), 2)
       return { ...k, cost, age, year: k.year + 1, value: project(posOf(k.playerId), k.value, age), pick: 0, surplus: 0 }
     })
     return { id, rid, p1, p2, eq1, keepers, keepersLater }
@@ -238,7 +249,33 @@ export function futures(lg: League, sims = 20000): Futures | null {
     const wins = simulateTitles(teams.map((t) => t.parts[y].total), pr.season.playoffTeams, sims, FIT.talentSd[k], y)
     teams.forEach((t, i) => (t.title[y] = wins[i]))
   })
-  return { base: pr.base, years: pr.years, teams, curve: pr.curve, races: titleRaces(lg, teams, pr.years, pr.season.playoffTeams, sims) }
+  return { base: pr.base, years: pr.years, teams, curve: pr.curve, races: titleRaces(lg, teams, pr.years, pr.season.playoffTeams, sims), marketAsOf: lg.raw.market?.[String(pr.years[0])]?.asOf ?? null }
+}
+
+/** Lines refresh monthly: the sync publishes a snapshot when the last is 30+ days old or a draft rolls
+ *  the board forward. The page shows the latest snapshot for the current board, and the one before
+ *  it for line movement. */
+export function publishedFutures(lg: League): { now: Futures; prev: Futures | null } | null {
+  const raw = [...lg.raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)
+  const base = Number(raw?.league.season)
+  const snaps = (lg.raw.futures ?? []).filter((s) => s.base === base)
+  if (!snaps.length) { const f = futures(lg); return f ? { now: f, prev: null } : null }
+  const now = { ...(snaps[snaps.length - 1].data as Futures), asOf: snaps[snaps.length - 1].asOf }
+  const prev = snaps.length > 1 ? { ...(snaps[snaps.length - 2].data as Futures), asOf: snaps[snaps.length - 2].asOf } : null
+  return { now, prev }
+}
+
+export const SNAPSHOT_DAYS = 30
+/** Called by the sync: add a snapshot if due. Returns true when one was added. */
+export function snapshotFutures(lg: League, nowIso: string): boolean {
+  const raw = [...lg.raw.seasons].reverse().find((s) => (s.draft?.picks?.length ?? 0) > 0)
+  const base = Number(raw?.league.season)
+  const last = lg.raw.futures?.filter((s) => s.base === base).at(-1)
+  if (last && Date.parse(nowIso) - Date.parse(last.asOf) < SNAPSHOT_DAYS * 86400000) return false
+  const f = futures(lg)
+  if (!f) return false
+  lg.raw.futures = [...(lg.raw.futures ?? []), { asOf: nowIso, base, data: f }].slice(-36)
+  return true
 }
 
 function fitCurve(pts: [number, number][]) {
@@ -255,9 +292,11 @@ function fitCurve(pts: [number, number][]) {
   return { A: best.A, tau: best.tau, C: best.C }
 }
 
+/** Managers keep the pair worth the most over the picks they cost (projected value minus pick value).
+ *  Two in one round need two picks there. */
 function bestPair(opts: KeeperPick[], rounds: number[]) {
   let best: KeeperPick[] = [], bv = 0
-  const top = opts.filter((o) => o.surplus > 0).slice(0, 10)
+  const top = opts.filter((o) => o.surplus > 0).sort((a, b) => b.surplus - a.surplus).slice(0, 10)
   for (let i = 0; i < top.length; i++) {
     if (top[i].surplus > bv) { bv = top[i].surplus; best = [top[i]] }
     for (let j = i + 1; j < top.length; j++) {

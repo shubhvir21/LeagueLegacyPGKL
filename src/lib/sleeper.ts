@@ -98,7 +98,13 @@ export interface RawData {
   model?: OddsModel // fitted offline by scripts/sync.ts (variance, bias, blend weight, backtest)
   /** Odds as published, keyed "year|afterWeek", frozen right before the next week's first kickoff. */
   frozen?: Record<string, OddsRun>
+  /** Preseason market by season: Sleeper's PPR ADP and projected PPR points, refreshed monthly for the upcoming season. */
+  market?: Record<string, MarketSnap>
+  /** Futures lines as published, one per monthly refresh (or when a draft rolls the board forward). */
+  futures?: FuturesSnap[]
 }
+export interface MarketSnap { asOf: string; adp: Record<string, number>; pts: Record<string, number> }
+export interface FuturesSnap { asOf: string; base: number; data: unknown }
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(API + path)
@@ -107,6 +113,22 @@ async function get<T>(path: string): Promise<T> {
 }
 
 const PROJ = 'https://api.sleeper.app/projections/nfl'
+
+/** Sleeper's season projections carry average draft position across its leagues. Keeps only the
+ *  players this league has seen (ADP 999 = not drafted anywhere yet). */
+export async function fetchMarket(season: number, ids: Set<string>): Promise<MarketSnap> {
+  const pos = ['QB', 'RB', 'WR', 'TE'].map((p) => `position[]=${p}`).join('&')
+  const res = await fetch(`${PROJ}/${season}?season_type=regular&${pos}`)
+  if (!res.ok) throw new Error(`Sleeper projections ${season}: ${res.status}`)
+  const rows = (await res.json()) as { player_id: string; stats?: { adp_ppr?: number; pts_ppr?: number } }[]
+  const adp: Record<string, number> = {}, pts: Record<string, number> = {}
+  for (const r of rows) {
+    if (!ids.has(r.player_id)) continue
+    if (r.stats?.adp_ppr != null && r.stats.adp_ppr < 999) adp[r.player_id] = r.stats.adp_ppr
+    if (r.stats?.pts_ppr) pts[r.player_id] = Math.round(r.stats.pts_ppr * 10) / 10
+  }
+  return { asOf: new Date().toISOString(), adp, pts }
+}
 const PROJ_POS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].map((p) => `position[]=${p}`).join('&')
 type ProjRow = { player_id: string; team?: string | null; stats: Record<string, number>; player?: { injury_status?: string | null; position?: string } | null }
 

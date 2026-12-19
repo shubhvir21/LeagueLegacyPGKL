@@ -2056,3 +2056,4 @@ body::before {
 @media (max-width: 640px) { .futures-list li { grid-template-columns: 16px minmax(0, 1fr) 60px 40px; } .futures-bar { display: none; } }
 .futures-section { font-size: 15px; margin: 8px 0 10px; }
 .futures-rings { font-size: 11px; letter-spacing: -2px; margin-left: 2px; flex: none; }
+.futures-move { display: inline-block; width: 12px; font-size: 9px; margin-right: 3px; vertical-align: 1px; }
