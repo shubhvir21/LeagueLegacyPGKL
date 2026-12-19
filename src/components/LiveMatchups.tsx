@@ -59,7 +59,9 @@ interface Side { m: SleeperMatchup; memberId?: string; lines: StarterLine[]; ben
 
 const POS_ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF']
 
-export function LiveMatchups() {
+/** Live Sleeper matchups for the current week with in-game win odds (same numbers the Matchups page shows).
+ *  Pass enabled=false to skip fetching. */
+export function useLiveGames(enabled = true) {
   const lg = useLeague()
   const season = lg.seasons[0]
   const info = playersOf(lg).info
@@ -74,7 +76,6 @@ export function LiveMatchups() {
   const [rawFeed, setFeed] = useState<LiveFeed | null>(null)
   const [feedError, setFeedError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState(0)
   const [espn, setEspn] = useState<EspnSnapshot>(EMPTY_ESPN)
 
   const load = useCallback(async () => {
@@ -99,10 +100,11 @@ export function LiveMatchups() {
   }, [])
 
   useEffect(() => {
+    if (!enabled) return
     load()
     const id = setInterval(() => { if (!document.hidden) load() }, REFRESH_MS)
     return () => clearInterval(id)
-  }, [load])
+  }, [load, enabled])
 
   const loadEspn = useCallback(() => fetchEspnSnapshot().then(setEspn).catch(() => setEspn(EMPTY_ESPN)), []) // display-only extra: on failure the cell just shows the score line
 
@@ -114,11 +116,12 @@ export function LiveMatchups() {
   }
 
   useEffect(() => {
+    if (!enabled) return
     const poll = () => { if (!document.hidden) loadEspn() }
     poll()
     const id = setInterval(poll, SITUATION_REFRESH_MS)
     return () => clearInterval(id)
-  }, [loadEspn])
+  }, [loadEspn, enabled])
 
   const { situations } = espn
   // The feed carries other weeks' games; only this week's count towards a starter's projection.
@@ -146,8 +149,16 @@ export function LiveMatchups() {
     return [{ id: a.matchup_id, x, y, p: winProbability({ lines: x.lines, pos: posOf }, { lines: y.lines, pos: posOf }, model) }]
   }), [matchups, rosters, live, projections, teamGames, season, model]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const game = games[Math.min(selected, games.length - 1)]
   const stale = feed && minutesAgo(feed.generatedAt) > STALE_MINUTES
+  return { games, week, error, feedError, feed, stale, situations, refresh, isRefreshing, info, slots }
+}
+
+export function LiveMatchups() {
+  const lg = useLeague()
+  const season = lg.seasons[0]
+  const { games, week, error, feedError, feed, stale, situations, refresh, isRefreshing, info, slots } = useLiveGames()
+  const [selected, setSelected] = useState(0)
+  const game = games[Math.min(selected, games.length - 1)]
 
   const refreshButton = (
     <button className="icon-btn" onClick={refresh} disabled={isRefreshing} aria-label="Refresh matchups">
@@ -161,7 +172,7 @@ export function LiveMatchups() {
     <div className="lm">
       <div className="lm-head"><h2>Week {week}</h2>{refreshButton}</div>
       {feedError && <p className="error">Live odds unavailable ({feedError}); showing Sleeper's static projections.</p>}
-      {stale && <p className="error">Odds feed last updated {minutesAgo(feed.generatedAt)} minutes ago.</p>}
+      {stale && <p className="error">Odds feed last updated {minutesAgo(feed!.generatedAt)} minutes ago.</p>}
       <div className="lm-chips" role="tablist">
         {games.map((g, i) => (
           <button key={g.id} role="tab" aria-selected={i === selected} className={`lm-chip${i === selected ? ' on' : ''}`} onClick={() => setSelected(i)}>

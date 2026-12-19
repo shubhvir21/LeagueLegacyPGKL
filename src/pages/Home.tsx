@@ -9,7 +9,9 @@ import { playersOf } from '../lib/players'
 import { PlayerLink } from '../components/PlayerLink'
 import { Icon } from '../components/Icon'
 import { Newsletter } from '../components/Newsletter'
-import { CountUp } from '../components/Motion'
+import { CountUp, Flash } from '../components/Motion'
+import { useLiveGames } from '../components/LiveMatchups'
+import { sum } from '../lib/live'
 import { teamColor } from '../lib/colors'
 
 function useIsMobile() {
@@ -65,15 +67,28 @@ export default function Home() {
   // The season story shows once the year is over; in season, the slate and results carry the page.
   const story = current.complete ? <SeasonStoryStrip key="story" year={current.year} /> : null
 
+  // Same live win odds as the Matchups page (Sleeper lineups + live scores), when Sleeper is on this week.
+  const liveGames = useLiveGames(upcoming.length > 0)
+  const liveFor = (g: ScheduledGame): LiveOdds | undefined => {
+    if (liveGames.week !== g.week) return undefined
+    const m = liveGames.games.find((x) => (x.x.memberId === g.a && x.y.memberId === g.b) || (x.x.memberId === g.b && x.y.memberId === g.a))
+    if (!m) return undefined
+    const [A, B] = m.x.memberId === g.a ? [m.x, m.y] : [m.y, m.x]
+    const pA = m.x.memberId === g.a ? m.p : 1 - m.p
+    const started = [...A.lines, ...B.lines].some((l) => l.actual !== 0)
+    return { pA, expA: sum(A.lines, 'projected'), expB: sum(B.lines, 'projected'), ptsA: sum(A.lines, 'actual'), ptsB: sum(B.lines, 'actual'), started }
+  }
+  const anyStarted = upcoming.some((g) => liveFor(g)?.started)
+
   const upcomingCard = upcoming.length > 0 && (
     <Card
       key="upcoming"
       className="home-upcoming"
       title={<span className="slate-title"><span className="slate-week">Week {nextWeek}</span> {phase === 'live' ? 'This week' : 'Matchups'}</span>}
-      sub={phase === 'live' ? 'In progress · pre-game win odds' : 'Up next · pre-game win odds'}
+      sub={anyStarted ? 'In progress · live win odds' : phase === 'live' ? 'This week · win odds' : 'Up next · win odds'}
       right={phase === 'live' ? <Link to="/matchups">Live scores →</Link> : <Link to={`/season/${current.year}`}>Schedule →</Link>}
     >
-      <Carousel>{upcoming.map((g) => <Preview key={g.a} g={g} odds />)}</Carousel>
+      <Carousel>{upcoming.map((g) => <Preview key={g.a} g={g} odds live={liveFor(g)} />)}</Carousel>
     </Card>
   )
 
@@ -251,11 +266,14 @@ function OffseasonCard({ year }: { year: number }) {
   )
 }
 
-export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean }) {
+interface LiveOdds { pA: number; expA: number; expB: number; ptsA: number; ptsB: number; started: boolean }
+
+export function Preview({ g, odds = false, live }: { g: ScheduledGame; odds?: boolean; live?: LiveOdds }) {
   const lg = useLeague()
   const h = headToHead(lg, g.a, g.b)
   const team = (id: string) => lg.seasons[0].teamSeasons.find((t) => t.memberId === id)
-  const p = useMemo(() => (odds ? preGameOdds(lg, g.season, g.week, g.a, g.b) : null), [odds, lg, g])
+  const pre = useMemo(() => (odds && !live ? preGameOdds(lg, g.season, g.week, g.a, g.b) : null), [odds, lg, g, live])
+  const p = odds ? live ?? pre : null
   const form = (id: string) => lg.games
     .filter((x) => x.season === g.season && (x.a === id || x.b === id) && x.aPts + x.bPts > 0)
     .sort((a, b) => b.week - a.week).slice(0, 3).reverse()
@@ -285,7 +303,11 @@ export function Preview({ g, odds = false }: { g: ScheduledGame; odds?: boolean 
           <span className={`a ${p.pA >= 0.5 ? 'fav' : ''}`} style={{ width: `${p.pA * 100}%`, background: teamColor(g.a) }} />
           <span className={`b ${p.pA < 0.5 ? 'fav' : ''}`} style={{ background: teamColor(g.b) }} />
         </div>
-        <div className="preview-proj muted small"><span>Proj {fmt(p.expA, 1)}</span><span>Proj {fmt(p.expB, 1)}</span></div>
+        <div className="preview-proj muted small">
+          {live?.started
+            ? <><span><b><Flash value={live.ptsA}>{fmt(live.ptsA, 1)}</Flash></b> · proj {fmt(p.expA, 1)}</span><span>proj {fmt(p.expB, 1)} · <b><Flash value={live.ptsB}>{fmt(live.ptsB, 1)}</Flash></b></span></>
+            : <><span>Proj {fmt(p.expA, 1)}</span><span>Proj {fmt(p.expB, 1)}</span></>}
+        </div>
       </>)}
       {playoffMeets.length > 0 && (
         <div className="preview-note"><Icon name="trophy" size={12} /> {playoffMeets.length === 1 ? `Met in the ${playoffMeets[0].season} playoffs` : `${playoffMeets.length} playoff meetings (last ${Math.max(...playoffMeets.map((x) => x.season))})`}</div>

@@ -3,8 +3,8 @@
 
 export const TEAM_COLORS: Record<string, string> = {
   '995010680845611008': '#FFD700', // shubhvir — gold
-  '1120900070515351552': '#C03900', // bgrable72 — burnt orange
-  '850566842681516032': '#E63946', // nottent — red
+  '1120900070515351552': '#FF8C1A', // bgrable72 — bright orange
+  '850566842681516032': '#D62828', // nottent — red
   '995158994815664128': '#785EF0', // eish — violet (original palette)
   '827227714577620992': '#87CEEB', // kunalpatel32 — light blue
   '1120898664945352704': '#0072B2', // cgerdeman21 — blue (original palette)
