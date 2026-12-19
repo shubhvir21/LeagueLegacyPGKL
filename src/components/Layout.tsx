@@ -23,6 +23,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { to: '/matchups', label: 'Matchups', icon: 'football', end: true },
       { to: '/playoffs', label: 'Playoffs', icon: 'trophy' },
+      { to: '/futures', label: 'Futures', icon: 'dollar' },
       { to: '/versus', label: 'Versus', icon: 'swords' },
       { to: '/butterfly', label: 'Butterfly Effect', icon: 'zap' },
     ],

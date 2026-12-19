@@ -2029,3 +2029,28 @@ body::before {
    so the control stays put however long the subtitle gets. */
 .card-head > div:first-child { flex: 1 1 0; min-width: 0; }
 .card-head > :not(:first-child) { flex: none; }
+
+/* Futures */
+.futures-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+@media (max-width: 860px) { .futures-boards { grid-template-columns: 1fr; } }
+.futures-boards .card { margin: 0; }
+.futures-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.futures-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px 58px 40px; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; }
+.futures-list li:hover { background: color-mix(in srgb, var(--tc) 10%, transparent); }
+.futures-rank { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.futures-team { display: flex; align-items: center; gap: 8px; min-width: 0; color: inherit; }
+.futures-team a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.futures-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.futures-bar i { display: block; height: 100%; border-radius: 3px; background: var(--tc); }
+.futures-odds { text-align: right; font-variant-numeric: tabular-nums; font-size: 15px; }
+.futures-odds.fav { color: var(--accent); }
+.futures-pct { text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.futures-keeper { white-space: nowrap; line-height: 1.6; }
+.futures-parts { display: inline-grid; grid-template-columns: repeat(4, 3.4em); gap: 4px; font-variant-numeric: tabular-nums; text-align: right; }
+.futures-picks { display: inline-flex; flex-wrap: wrap; gap: 3px; width: 250px; }
+.futures-picks i { font-style: normal; font-size: 10.5px; min-width: 18px; padding: 1px 3px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; background: var(--border); color: var(--text); }
+.futures-picks i.none { background: none; color: var(--muted); text-decoration: line-through; opacity: .55; }
+.futures-picks i.extra { background: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 650; }
+.futures-how { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
+.nowrap { white-space: nowrap; }
+@media (max-width: 640px) { .futures-list li { grid-template-columns: 16px minmax(0, 1fr) 60px 40px; } .futures-bar { display: none; } }

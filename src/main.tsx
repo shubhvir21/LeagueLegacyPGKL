@@ -10,6 +10,7 @@ import Member, { Members } from './pages/Member'
 import Versus, { VersusDetail } from './pages/Versus'
 import Matchups from './pages/Matchups'
 import Playoffs from './pages/Playoffs'
+import Futures from './pages/Futures'
 import RecordBook from './pages/RecordBook'
 import FrontOffice from './pages/FrontOffice'
 import Rules from './pages/Rules'
@@ -55,6 +56,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="matchups" element={<Matchups />} />
             <Route path="matchups/history" element={<Navigate to="/versus" replace />} />
             <Route path="playoffs" element={<Playoffs />} />
+            <Route path="futures" element={<Futures />} />
             <Route path="keepers" element={<Keepers />} />
             <Route path="draft" element={<Draft />} />
             <Route path="odds" element={<Navigate to="/playoffs" replace />} />
