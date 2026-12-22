@@ -184,8 +184,8 @@ async function fetchSeason(leagueId: string, prev?: RawData): Promise<RawSeason>
     Promise.all(Array.from({ length: 18 }, (_, i) => get<Transaction[]>(`/league/${leagueId}/transactions/${i + 1}`).catch(() => []))),
   ])
   const slim = matchups.map((wk) =>
-    (wk ?? []).map(({ roster_id, matchup_id, points, starters, starters_points, players_points }) => ({
-      roster_id, matchup_id, points, starters, starters_points, players_points,
+    (wk ?? []).map(({ roster_id, matchup_id, points, starters, starters_points, players, players_points }) => ({
+      roster_id, matchup_id, points, starters, starters_points, players, players_points,
     })),
   )
   const d = drafts.find((x) => x.status === 'complete') ?? null
@@ -205,7 +205,7 @@ async function fetchSeason(leagueId: string, prev?: RawData): Promise<RawSeason>
   const projections = await fetchProjections(league, slim, rosters, lastScored, prev?.seasons.find((s) => s.league.league_id === leagueId)?.projections)
   return {
     projections,
-    league, users, rosters: rosters.map(({ roster_id, owner_id, players, settings }) => ({ roster_id, owner_id, players, settings })),
+    league, users, rosters: rosters.map(({ roster_id, owner_id, players, reserve, settings }) => ({ roster_id, owner_id, players, reserve, settings })),
     matchups: slim, winnersBracket: winnersBracket ?? [], losersBracket: losersBracket ?? [],
     lastScored, draft, transactions: txns,
   }

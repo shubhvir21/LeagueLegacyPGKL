@@ -20,11 +20,26 @@ function buildCareers(lg: League, pm: PlayerModel, allPro: Record<number, AllPro
   for (const m of pm.moves) get(m.playerId).added++
   for (const d of pm.drops) get(d.playerId).dropped++
   for (const team of Object.values(allPro)) for (const id of [...team.first, ...team.second].map((x) => x.id)) get(id).allPro++
-  // Rings: started for the champion in the championship game.
+  // Rings: champion's finalists who started, were keepers, or had seven starts for that team.
   for (const s of lg.seasons.filter((x) => x.complete)) {
     const final = lg.games.find((g) => g.season === s.year && g.place === 1)
     if (!final || !s.champion) continue
-    for (const w of pm.weeks) if (w.season === s.year && w.week === final.week && w.memberId === s.champion && w.started) get(w.playerId).rings++
+    const raw = lg.raw.seasons.find((r) => Number(r.league.season) === s.year)
+    const rosterId = s.teamSeasons.find((t) => t.memberId === s.champion)?.rosterId
+    if (!raw) continue
+    const matchup = raw.matchups[final.week - 1]?.find((m) => m.roster_id === rosterId)
+    if (!matchup) continue
+    const roster = raw.rosters.find((r) => r.roster_id === rosterId)
+    const starters = new Set(matchup.starters)
+    const finalists = new Set([...starters, ...(matchup.players ?? Object.keys(matchup.players_points ?? {})), ...(roster?.players ?? []), ...(roster?.reserve ?? [])])
+    const keepers = new Set(pm.picks.filter((p) => p.season === s.year && p.memberId === s.champion && p.keeper).map((p) => p.playerId))
+    const starts = new Map<string, number>()
+    for (const week of raw.matchups.slice(0, final.week)) {
+      for (const id of new Set(week.find((m) => m.roster_id === rosterId)?.starters ?? [])) starts.set(id, (starts.get(id) ?? 0) + 1)
+    }
+    for (const id of finalists) {
+      if (id && id !== '0' && (starters.has(id) || keepers.has(id) || (starts.get(id) ?? 0) >= 7)) get(id).rings++
+    }
   }
   return Object.values(rows)
 }
