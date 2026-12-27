@@ -154,6 +154,7 @@ export interface Ctx {
   lastReg: number
   lastPo?: number // last playoff week
   poPairs?: Record<number, [string, string][]> // playoff week -> bracket games actually played
+  poLive?: Record<number, [string, string][]> // in-progress playoff week -> scheduled bracket/consolation games
   median: boolean
   priorMean: number
   priorSd: number
@@ -181,8 +182,14 @@ function context(lg: League, year: number): Ctx | null {
     if (g.bracket) (poPairs[g.week] ??= []).push([g.a, g.b])
   }
   const lastPo = lastReg + (season.playoffTeams === 6 ? 3 : Math.ceil(Math.log2(Math.max(2, season.playoffTeams))))
+  const poLive: Record<number, [string, string][]> = {}
   for (const g of lg.schedule) {
-    if (g.season !== year || g.playoff || g.week > lastReg) continue
+    if (g.season !== year) continue
+    if (g.playoff) {
+      if (!poLive[g.week]?.some(([a, b]) => a === g.a && b === g.b)) (poLive[g.week] ??= []).push([g.a, g.b])
+      continue
+    }
+    if (g.week > lastReg) continue
     if (!pairings[g.week]?.some(([a, b]) => a === g.a && b === g.b)) (pairings[g.week] ??= []).push([g.a, g.b])
   }
   const raw = lg.raw.seasons.find((s) => Number(s.league.season) === year)
@@ -191,7 +198,7 @@ function context(lg: League, year: number): Ctx | null {
   const all = lg.games.filter((g) => !g.playoff).flatMap((g) => [g.aPts, g.bPts]).filter((p) => p > 0)
   const priorMean = all.reduce((a, b) => a + b, 0) / (all.length || 1) || 110
   const priorSd = Math.sqrt(all.reduce((a, p) => a + (p - priorMean) ** 2, 0) / (all.length || 1)) || 25
-  return { season, ids, scores, pairings, lastReg, lastPo, poPairs, median, priorMean, priorSd }
+  return { season, ids, scores, pairings, lastReg, lastPo, poPairs, poLive, median, priorMean, priorSd }
 }
 
 /** Weeks fully scored; with playoffs, counts playoff weeks too (once the regular season is done). */
@@ -210,7 +217,7 @@ export interface SimOpts { plan?: Plan | null; weight?: number | null; model?: O
 export interface SimRecord { games: { week: number; a: number; b: number }[]; winners: Uint8Array; made: Uint8Array; bye: Uint8Array; seed: Uint8Array; remW: Uint8Array; nextW: Uint8Array; nextM: Uint8Array; finalW: Uint8Array; weekW: Uint8Array; weeks: number }
 export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, opts: SimOpts = {}): OddsRun {
   const model = opts.model ?? DEFAULT_MODEL
-  const { ids, scores, pairings, lastReg, median, season, poPairs } = c
+  const { ids, scores, pairings, lastReg, median, season, poPairs, poLive } = c
   const regWeek = Math.min(afterWeek, lastReg) // regular-season weeks played
   const n = ids.length
   const idx = Object.fromEntries(ids.map((id, i) => [id, i]))
@@ -271,7 +278,10 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
   for (const [a, b] of nextWeek ? pairings[nextWeek] ?? [] : []) { nextOpp[idx[a]] = idx[b]; nextOpp[idx[b]] = idx[a] }
 
   // The week in progress is played from what has happened: banked points plus each unplayed starter's own draw.
-  const part = opts.partial && nextWeek !== null && opts.partial.week === nextWeek ? opts.partial : null
+  // Regular-season and playoff weeks both count; later rounds stay fully simulated.
+  const liveWeek = afterWeek + 1
+  const lastPlayable = c.lastPo ?? lastReg + (season.playoffTeams === 6 ? 3 : Math.ceil(Math.log2(Math.max(2, season.playoffTeams))))
+  const part = opts.partial && liveWeek <= lastPlayable && opts.partial.week === liveWeek ? opts.partial : null
   const partTeam = ids.map((id) => part?.teams[id] ?? null)
   const playPartial = (t: PartialTeam) => {
     let S = t.fixed
@@ -287,9 +297,9 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
   const addPlace = (t: number | undefined, k: number) => { if (t != null && places[t] && k >= 0 && k < n) places[t][k]++ }
   // Once the regular season is over, playoff weeks that have been played use their real scores.
   const real = (i: number, w: number) => (w > lastReg && w <= afterWeek ? scores[ids[i]][w - 1] : undefined)
-  // Pairs for a round: the real bracket games once that week is played, else best seed vs worst.
+  // Pairs for a round: the real bracket games once that week is played or underway, else best seed vs worst.
   const pairUp = (list: number[], w: number): [number, number][] => {
-    const got = w <= afterWeek ? poPairs?.[w] : undefined
+    const got = w <= afterWeek ? poPairs?.[w] : w === liveWeek ? poLive?.[w] : undefined
     if (got) {
       const out: [number, number][] = []
       for (const [a, b] of got) if (list.includes(idx[a]) && list.includes(idx[b])) out.push([idx[a], idx[b]])
@@ -324,6 +334,8 @@ export function simulate(c: Ctx, afterWeek: number, sims: number, seed: number, 
   const play = (i: number, w: number) => {
     const got = real(i, w)
     if (got != null) return got
+    const live = part && w === part.week ? partTeam[i] : null
+    if (live) return playPartial(live)
     const k = slot(i, w > lastWeek ? lastWeek : w)
     if (!has[k]) return mu[i] + str[i] + sd[i] * gauss(r)
     const sdv = sSd[k], nf = sNfl[k]

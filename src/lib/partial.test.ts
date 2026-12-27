@@ -125,6 +125,64 @@ describe('simulate with a week in progress', () => {
   })
 })
 
+describe('simulate with a playoff week in progress', () => {
+  const ctx: Ctx = {
+    season: { year: 2026, playoffTeams: 2, playoffStart: 2 } as Season,
+    ids: ['a', 'b', 'c', 'd'],
+    scores: { a: [130], b: [120], c: [90], d: [80] },
+    pairings: { 1: [['a', 'd'], ['b', 'c']] },
+    lastReg: 1, lastPo: 2, median: false, priorMean: 100, priorSd: 20,
+    poLive: { 2: [['a', 'b'], ['c', 'd']] },
+  }
+  const odds = (partial?: PartialWeek) => Object.fromEntries(simulate(ctx, 1, 2500, 11, { partial }).teams.map((t) => [t.memberId, t]))
+
+  it('lets a team that is far ahead in the final lock up the title', () => {
+    const r = odds({ week: 2, teams: { a: { fixed: 180, starters: [] }, b: { fixed: 70, starters: [] }, c: { fixed: 100, starters: [] }, d: { fixed: 90, starters: [] } } })
+    expect(r.a!.title).toBeGreaterThan(0.95)
+    expect(r.b!.title).toBeLessThan(0.05)
+    expect(r.a!.rating).toBeCloseTo(180, 0)
+    expect(simulate(ctx, 1, 200, 11, { partial: { week: 2, teams: { a: { fixed: 180, starters: [] }, b: { fixed: 70, starters: [] }, c: { fixed: 100, starters: [] }, d: { fixed: 90, starters: [] } } } }).partial).toBe(true)
+  })
+
+  it('uses the live consolation scores for toilet-bowl odds', () => {
+    // Lower score advances, so the team stuck on 40 is the one heading for last.
+    const r = odds({ week: 2, teams: { a: { fixed: 120, starters: [] }, b: { fixed: 110, starters: [] }, c: { fixed: 40, starters: [] }, d: { fixed: 150, starters: [] } } })
+    expect(r.c!.last).toBeGreaterThan(0.95)
+    expect(r.d!.last).toBeLessThan(0.05)
+  })
+
+  it('still draws playoff starters who have not played', () => {
+    const r = odds({ week: 2, teams: { a: { fixed: 90, starters: [{ m: 40, sd: 35, nfl: -1 }] }, b: { fixed: 120, starters: [] }, c: { fixed: 100, starters: [] }, d: { fixed: 90, starters: [] } } })
+    expect(r.a!.title).toBeGreaterThan(0.15)
+    expect(r.a!.title).toBeLessThan(0.85)
+  })
+
+  it('ignores a later playoff week that is not underway', () => {
+    const r = odds({ week: 3, teams: { a: { fixed: 500, starters: [] }, b: { fixed: 0, starters: [] }, c: { fixed: 0, starters: [] }, d: { fixed: 0, starters: [] } } })
+    expect(r.a!.rating).toBeLessThan(200)
+    expect(simulate(ctx, 1, 50, 11, { partial: { week: 3, teams: { a: { fixed: 500, starters: [] } } } }).partial).toBeUndefined()
+  })
+
+  it('uses the live playoff pairing instead of reseeding by record', () => {
+    const four: Ctx = {
+      season: { year: 2026, playoffTeams: 4, playoffStart: 2 } as Season,
+      ids: ['a', 'b', 'c', 'd'],
+      scores: { a: [130], b: [120], c: [110], d: [100] },
+      pairings: { 1: [['a', 'd'], ['b', 'c']] },
+      lastReg: 1, lastPo: 3, median: false, priorMean: 100, priorSd: 20,
+      poLive: { 2: [['a', 'b'], ['c', 'd']] },
+    }
+    // Default pairing would be 1 vs 4 and 2 vs 3 (a vs d, b vs c). The live bracket is a vs b and c vs d.
+    const live: PartialWeek = { week: 2, teams: { a: { fixed: 100, starters: [] }, b: { fixed: 170, starters: [] }, c: { fixed: 180, starters: [] }, d: { fixed: 90, starters: [] } } }
+    const withLive = Object.fromEntries(simulate(four, 1, 2500, 11, { partial: live }).teams.map((t) => [t.memberId, t]))
+    const reseeded = Object.fromEntries(simulate({ ...four, poLive: undefined }, 1, 2500, 11, { partial: live }).teams.map((t) => [t.memberId, t]))
+    expect(withLive.b!.final).toBeGreaterThan(0.95)
+    expect(withLive.a!.final).toBeLessThan(0.05)
+    expect(reseeded.a!.final).toBeGreaterThan(0.95)
+    expect(reseeded.b!.final).toBeLessThan(0.05)
+  })
+})
+
 describe('next-week outcomes in a median league', () => {
   // Week 2 is pinned: a 100 vs b 120, c 50 vs d 60; the median line is 80.
   // a loses the matchup but beats the median, b wins both, c loses both, d wins the matchup but misses the median.
