@@ -96,6 +96,14 @@ describe('playoff finish Elo', () => {
     expect(Math.abs(moved('u3', [3, 4]))).toBeLessThanOrEqual(1)
     expect(after.u10).toBeGreaterThan(before.u10)
 
+    // Toilet bowl placement games lock the same way: lower score in the final finishes last.
+    const tbMoved = (id: string, from: number[], to: number[]) => after[id] - before[id] - margin(id) - (avg(to) - avg(from))
+    expect(Math.abs(tbMoved('u8', [9, 10], [10]))).toBeLessThanOrEqual(1)
+    expect(Math.abs(tbMoved('u2', [9, 10], [9]))).toBeLessThanOrEqual(1)
+    expect(Math.abs(tbMoved('u9', [7, 8], [8]))).toBeLessThanOrEqual(1)
+    expect(Math.abs(tbMoved('u7', [7, 8], [7]))).toBeLessThanOrEqual(1)
+    expect(after.u8).toBeLessThan(before.u8)
+
     const filled = league(season({
       lastScored: 16, weeks,
       winners: winnersOpen.map((m) => m.r !== 2 ? m : m.m === 3 ? { ...m, w: 5, l: 3 } : m.m === 4 ? { ...m, w: 10, l: 4 } : { ...m, w: 6, l: 1 }),

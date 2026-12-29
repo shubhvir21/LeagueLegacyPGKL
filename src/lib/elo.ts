@@ -65,9 +65,11 @@ export function placements(_lg: League, s: Season): Record<string, number> {
 /** Places a match's winner (side 'w') or loser ('l') can still finish in, from the bracket structure. */
 function reach(br: BracketMatch[], losers: boolean, teams: number, m: BracketMatch, side: 'w' | 'l' | null): number[] {
   if (m.p) {
-    // Winners bracket p decides p / p+1; toilet bowl p decides the mirror pair from the bottom.
+    // Winners bracket p decides p / p+1. Toilet bowl p decides the mirror pair from the bottom:
+    // the lower score is the bracket winner, so that team takes the worse of the two places.
     if (!losers) return side === 'w' ? [m.p] : side === 'l' ? [m.p + 1] : [m.p, m.p + 1]
-    return [teams - m.p, teams + 1 - m.p]
+    const better = teams - m.p, worse = teams + 1 - m.p
+    return side === 'w' ? [worse] : side === 'l' ? [better] : [better, worse]
   }
   const sides = side ? [side] : (['w', 'l'] as const)
   return [...new Set(sides.flatMap((sd) => {
