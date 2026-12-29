@@ -21,7 +21,7 @@
 // Takeovers: a franchise that gets a new manager resets to 2000. Nothing is redistributed, so the
 // league average can drift away from 2000 after a takeover.
 import type { League, Season } from './stats'
-import type { BracketMatch } from './sleeper'
+import type { BracketMatch, RawSeason } from './sleeper'
 import { managerOf } from './tenure'
 
 export const ELO = { start: 2000, min: 0, max: 5000, regress: 0.1, marginCap: 60, game: [12, 35] }
@@ -72,11 +72,40 @@ function reach(br: BracketMatch[], losers: boolean, teams: number, m: BracketMat
   const sides = side ? [side] : (['w', 'l'] as const)
   return [...new Set(sides.flatMap((sd) => {
     const next = br.filter((x) => x.t1_from?.[sd] === m.m || x.t2_from?.[sd] === m.m)
-    // Unreferenced outcome (round-1 winners-bracket losers) drops into the next round's
-    // placement match that has no feeders, i.e. the 5th-place game.
-    if (!next.length) next.push(...br.filter((x) => x.r === m.r + 1 && x.p && !x.t1_from && !x.t2_from))
+    // Sleeper often omits feeder links on the next winners-bracket round. Follow the team
+    // that actually advanced, or the first-round loser into the unlinked 5th-place game.
+    if (!next.length && sd === 'w' && m.w != null) next.push(...br.filter((x) => x.r === m.r + 1 && (x.t1 === m.w || x.t2 === m.w)))
+    if (!next.length && sd === 'l' && !losers) next.push(...br.filter((x) => x.r === m.r + 1 && x.p && !x.t1_from && !x.t2_from))
     return next.flatMap((x) => reach(br, losers, teams, x, null))
   }))]
+}
+
+const scoreOf = (raw: RawSeason, week: number, rid: number) => raw.matchups[week - 1]?.find((x) => x.roster_id === rid)?.points
+
+/** Sleeper can leave a finished playoff week's winners blank. Fill those from the scored matchups.
+ *  Winners-bracket and 5th-place games go to the higher score; toilet-bowl games go to the lower score. */
+function resolveBracket(raw: RawSeason, s: Season, br: BracketMatch[], losers: boolean): BracketMatch[] {
+  const out = br.map((m) => ({ ...m, t1_from: m.t1_from && { ...m.t1_from }, t2_from: m.t2_from && { ...m.t2_from } }))
+  const byId = new Map(out.map((m) => [m.m, m]))
+  for (const m of [...out].sort((a, b) => a.r - b.r || a.m - b.m)) {
+    const fill = (slot: 't1' | 't2', from?: { w?: number; l?: number }) => {
+      if (m[slot] != null || !from) return
+      const src = from.w != null ? byId.get(from.w) : from.l != null ? byId.get(from.l) : undefined
+      const rid = from.w != null ? src?.w : src?.l
+      if (rid != null) m[slot] = rid
+    }
+    fill('t1', m.t1_from)
+    fill('t2', m.t2_from)
+    if (m.w != null || m.t1 == null || m.t2 == null) continue
+    const week = s.playoffStart + m.r - 1
+    if (week > raw.lastScored) continue
+    const p1 = scoreOf(raw, week, m.t1), p2 = scoreOf(raw, week, m.t2)
+    if (p1 == null || p2 == null || p1 === p2) continue
+    const t1Won = losers ? p1 < p2 : p1 > p2
+    m.w = t1Won ? m.t1 : m.t2
+    m.l = t1Won ? m.t2 : m.t1
+  }
+  return out
 }
 
 /** Each bracket team's possible final places once playoff round `round` has been played. */
@@ -85,7 +114,8 @@ function possiblePlaces(lg: League, s: Season, round: number, fin: Record<string
   const owner = lg.rosterOwner[s.year] ?? {}
   const out: Record<string, number[]> = {}
   if (!raw) return out
-  for (const [br, losers] of [[raw.winnersBracket, false], [raw.losersBracket, true]] as const) {
+  for (const [src, losers] of [[raw.winnersBracket, false], [raw.losersBracket, true]] as const) {
+    const br = resolveBracket(raw, s, src, losers)
     const ids = new Set(br.flatMap((m) => [m.t1, m.t2]).filter((x): x is number => x != null))
     for (const rid of ids) {
       const has = (m: BracketMatch) => m.t1 === rid || m.t2 === rid

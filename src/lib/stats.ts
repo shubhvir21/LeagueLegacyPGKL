@@ -96,13 +96,28 @@ const nameOverrides = (overrides as { names?: Record<string, string> }).names ??
 const merges = (overrides as { merge?: Record<string, string> }).merge ?? {}
 const franchise = (id: string) => merges[id] ?? id
 
-function placementsFromBracket(br: BracketMatch[]): Record<number, number> {
+function bracketScore(raw: RawSeason, playoffStart: number, m: BracketMatch, rid: number) {
+  return raw.matchups[playoffStart + m.r - 2]?.find((x) => x.roster_id === rid)?.points
+}
+
+/** Official bracket winner, or the scored result when Sleeper has not filled w/l yet. */
+function bracketResult(raw: RawSeason, playoffStart: number, m: BracketMatch, losers: boolean): { w: number; l: number } | null {
+  if (m.w != null && m.l != null) return { w: m.w, l: m.l }
+  if (m.t1 == null || m.t2 == null) return null
+  const p1 = bracketScore(raw, playoffStart, m, m.t1), p2 = bracketScore(raw, playoffStart, m, m.t2)
+  if (p1 == null || p2 == null || p1 === p2) return null
+  const t1Won = losers ? p1 < p2 : p1 > p2
+  return t1Won ? { w: m.t1, l: m.t2 } : { w: m.t2, l: m.t1 }
+}
+
+function placementsFromBracket(raw: RawSeason, playoffStart: number, br: BracketMatch[]): Record<number, number> {
   // Matches with p=N decide places N and N+1 (p=1 championship, p=3 third place, …).
   const place: Record<number, number> = {}
   for (const m of br) {
-    if (m.p && m.w != null && m.l != null) {
-      place[m.w] = m.p
-      place[m.l] = m.p + 1
+    const result = m.p ? bracketResult(raw, playoffStart, m, false) : null
+    if (m.p && result) {
+      place[result.w] = m.p
+      place[result.l] = m.p + 1
     }
   }
   return place
@@ -211,14 +226,15 @@ function buildSeason(raw: RawSeason, games: Game[], schedule: ScheduledGame[]) {
   })
 
   const complete = league.status === 'complete'
-  const place = complete ? placementsFromBracket(raw.winnersBracket) : {}
+  const place = complete ? placementsFromBracket(raw, playoffStart, raw.winnersBracket) : {}
   if (complete) {
     // Toilet bowl (lower score advances): the final's "winner" is last, its other team next to
     // last; the game between the teams that escaped decides the two places above that by score.
-    const pts = (m: BracketMatch, rid: number) => raw.matchups[playoffStart + m.r - 2]?.find((x) => x.roster_id === rid)?.points ?? 0
+    const pts = (m: BracketMatch, rid: number) => bracketScore(raw, playoffStart, m, rid) ?? 0
     for (const m of raw.losersBracket) {
       if (!m.p || m.t1 == null || m.t2 == null) continue
-      if (m.p === 1 && m.w != null && m.l != null) { place[m.w] = n; place[m.l] = n - 1 }
+      const result = m.p === 1 ? bracketResult(raw, playoffStart, m, true) : null
+      if (m.p === 1 && result) { place[result.w] = n; place[result.l] = n - 1 }
       else if (m.p === 3) {
         const [hi, lo] = pts(m, m.t1) >= pts(m, m.t2) ? [m.t1, m.t2] : [m.t2, m.t1]
         place[hi] = n - 3; place[lo] = n - 2
@@ -256,7 +272,8 @@ function buildSeason(raw: RawSeason, games: Game[], schedule: ScheduledGame[]) {
     // Toilet bowl: the lower score advances, so the final's "winner" is the real loser.
     toiletBowlLoser: (() => {
       const f = raw.losersBracket.find((b) => b.p === 1)
-      return complete && f?.w != null ? owner[f.w] : null
+      const result = complete && f ? bracketResult(raw, playoffStart, f, true) : null
+      return result ? owner[result.w] : null
     })(),
   }
   return season
